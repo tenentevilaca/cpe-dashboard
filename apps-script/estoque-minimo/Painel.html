@@ -57,6 +57,9 @@
   .card .det { font-size:13px; color:var(--ouro-txt); }
   .card.r .val { color:var(--red); } .card.a .val { color:var(--amb); } .card.g .val { color:var(--grn); }
   .card.zero { opacity:.6; }
+  .cards.q4 { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  @media (max-width:1100px) { .cards.q4 { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  .card.sel { border:2px solid var(--dourado); background:#fffaf0; box-shadow:0 0 0 3px rgba(160,143,99,.18); } .card.sel .seta { color:var(--dourado); font-weight:800; }
   .prog { height:6px; background:var(--soft); border-radius:3px; margin:8px 0 0; overflow:hidden; } .prog i { display:block; height:100%; background:var(--dourado); }
   .graficos { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); }
   .grafico { background:var(--card); border:1px solid var(--bd); border-radius:10px; padding:14px 16px; box-shadow:var(--sombra); }
@@ -162,12 +165,11 @@
       <dt>Sincronizado</dt><dd>Data da última importação do CPELOG. A faixa dourada mostra também a data do último cálculo.</dd>
     </dl>
 
-    <h3>2. Menu à esquerda (3 abas)</h3>
+    <h3>2. Menu à esquerda</h3>
     <dl>
-      <dt>📊 Painel</dt><dd>Cards de alerta, gráficos, materiais mais urgentes e famílias. É a tela de acompanhamento.</dd>
-      <dt>📦 Materiais</dt><dd>A lista de todos os materiais. Os botões no topo filtram por situação (Comprar agora, Em até 90 dias, Reserva insuficiente, Acima do máximo, Dentro da faixa, Falta consumo). <b>Ver resultado</b> mostra o cálculo; <b>Preencher dados</b> abre os campos de consumo, ata e prazos para digitar. O número vermelho no menu é a quantidade de materiais para comprar ou com reserva insuficiente.</dd>
+      <dt>📊 Painel</dt><dd>Tudo numa tela: cards de situação, cards de preenchimento, gráficos e a <b>tabela de materiais</b> logo abaixo. O número vermelho no menu é a quantidade de materiais para comprar ou com reserva insuficiente.</dd>
       <dt>⚙️ Configurações</dt><dd>Quatro partes: <b>Efetivo</b> (nº de policiais por UEOp), <b>Famílias e notas</b> (notas de 1 a 5 e prazos padrão), <b>Pesos e parâmetros</b> (peso de cada critério e limites das classes) e <b>Processos de compra</b> (datas reais, que substituem o prazo padrão).</dd>
-      <dt>📄 Planilha de dados</dt><dd>Botão no cabeçalho: abre a planilha do Google Drive onde ficam guardados os dados digitados.</dd>
+      <dt>📄 Planilha de dados</dt><dd>Botão no cabeçalho: abre a planilha do Google Drive onde ficam os dados digitados.</dd>
     </dl>
 
     <h3>3. Filtros (barra branca)</h3>
@@ -183,7 +185,8 @@
       <dt>Falta consumo</dt><dd>Materiais de consumo sem taxa nem consumo histórico: o sistema ainda não consegue calcular.</dd>
       <dt>Base de dados</dt><dd>Quanto já foi preenchido (efetivo, consumo, prazos reais, processos). Quanto mais completo, mais preciso o cálculo.</dd>
     </dl>
-    <p>Clicar em qualquer card abre uma <b>janela com a lista dos materiais</b>, com busca e o "ver" que explica o cálculo de cada um.</p>
+    <p>Clicar num card de situação <b>filtra a tabela de materiais logo abaixo</b> (o card fica com borda dourada e ✓). Clique de novo, ou em "mostrar todos ✕", para desfazer. Os cards de <b>preenchimento</b> levam aos dados que faltam: "Consumo informado" abre a tabela já no modo <b>Preencher dados</b> com os itens sem consumo.</p>
+    <p><b>Tabela de materiais:</b> "Ver resultado" mostra o cálculo (situação, data para iniciar a compra, saldo, mínimo, máximo, quanto comprar e o "ver" com a conta). "Preencher dados" abre os campos de consumo, ata e prazos para digitar.</p>
 
     <h3>5. Gráficos (interativos)</h3>
     <dl>
@@ -198,7 +201,7 @@
     <h3>6. Como preencher</h3>
     <ol>
       <li><b>Configurações → Efetivo:</b> informe o número de policiais de cada UEOp.</li>
-      <li><b>Materiais → Preencher dados</b> (dica: use o botão "Falta consumo"): para cada material de consumo, escolha a <b>base</b> e informe a <b>taxa por mês</b> (ex.: 0,5 pacote por policial por mês) ou o <b>consumo histórico mensal</b>.</li>
+      <li><b>Painel → card "Consumo informado"</b> (abre a tabela em Preencher dados com os itens sem consumo): para cada material de consumo, escolha a <b>base</b> e informe a <b>taxa por mês</b> (ex.: 0,5 pacote por policial por mês) ou o <b>consumo histórico mensal</b>.</li>
       <li>Prazos: as cinco fases (fase interna, licitação, contratação, entrega, distribuição) vêm com o <span style="color:var(--pad);font-style:italic">padrão do sistema em cinza</span>. Digite o valor real por cima quando souber; ele fica preto e passa a valer. Apague para voltar ao padrão. Se houver <b>ata de registro de preços</b>, marque "Sim" e informe o prazo de entrega da ata.</li>
       <li>Clique em <b>Salvar e recalcular</b> (barra que aparece embaixo quando há alterações).</li>
     </ol>
@@ -256,6 +259,7 @@ var FILTROS = {
   excesso: { t: 'Acima do máximo', d: 'Estoque maior que o teto calculado: possível excesso.', f: function (x) { return x[R.sit] === 'EXCESSO'; } },
   ok: { t: 'Dentro da faixa', d: 'Estoque entre o mínimo e o máximo.', f: function (x) { return x[R.sit] === 'Dentro da faixa'; } },
   sem: { t: 'Falta consumo', d: 'Materiais de consumo sem taxa nem consumo histórico.', f: function (x) { return x[R.sit] === 'Sem demanda informada'; } },
+  prazo: { t: 'Prazo no padrão do sistema', d: 'Materiais cujo prazo de compra ainda é a estimativa do sistema (cinza).', f: function (x) { return origemDe(x) === 'Padrão do sistema'; } },
   todos: { t: 'Todos os materiais', d: 'Materiais importados do CPELOG (respeitando os filtros da barra).', f: function () { return true; } }
 };
 /** Materiais com os filtros globais aplicados. */
@@ -319,11 +323,11 @@ $('ativos').onclick = function (e) { var k = e.target.dataset.tira; if (k) { F[k
 $('btLimpar').onclick = function () { F = { classe: '', tipo: '', fam: '', sit: '', mes: null, origem: '' }; render(); };
 
 /* ---------- menu (3 abas) ---------- */
-var MENU = [['geral', '📊', 'Painel'], ['materiais', '📦', 'Materiais'], ['config', '⚙️', 'Configurações']];
+var MENU = [['geral', '📊', 'Painel'], ['config', '⚙️', 'Configurações']];
 function renderNav() {
   var b = D ? base() : [], alertas = b.filter(function (x) { return /INICIAR|RESERVA/.test(x[R.sit]); }).length;
   $('nav').innerHTML = '<div class="grupo-nav">Menu</div>' + MENU.map(function (m) {
-    var n = m[0] === 'materiais' && D ? alertas : null;
+    var n = m[0] === 'geral' && D ? alertas : null;
     return '<div class="item-nav ' + (pagina === m[0] ? 'on' : '') + '" data-p="' + m[0] + '"><span class="ic">' + m[1] + '</span><span>' + m[2] + '</span>' + (n ? '<span class="cont r" title="materiais para comprar ou com reserva insuficiente">' + fmt(n) + '</span>' : '') + '</div>';
   }).join('');
 }
@@ -331,7 +335,7 @@ $('nav').onclick = function (e) { var el = e.target.closest('.item-nav'); if (el
 /** Vai para uma aba; opções: {modo, sit, sub}. */
 function ir(p, o) {
   o = o || {}; pagina = p;
-  if (p === 'materiais') { var ep = estadoPag.mat || (estadoPag.mat = { modo: 'resultado', sit: '', q: '', pag: 0 }); if (o.modo) ep.modo = o.modo; if (o.sit !== undefined) { ep.sit = o.sit; ep.pag = 0; } }
+  if (p === 'materiais') { pagina = 'geral'; var ep = epMat(); if (o.modo) ep.modo = o.modo; if (o.sit !== undefined) { ep.sit = o.sit; ep.pag = 0; } render(); $('secTabela').scrollIntoView({ behavior: 'smooth' }); return; }
   if (p === 'config' && o.sub) estadoPag.cfg = o.sub;
   render(); window.scrollTo(0, 0);
 }
@@ -386,51 +390,50 @@ function paginar(id, np, pag, irPag) {
   $(id).onclick = function (e) { if (e.target.dataset.p !== undefined) irPag(Number(e.target.dataset.p)); };
 }
 
-/* ---------- visão geral ---------- */
+/* ---------- painel: cards que filtram a tabela logo abaixo ---------- */
 function card(o) {
-  return '<div class="card ' + (o.cor || '') + (o.acao ? ' clic' : '') + (o.v === 0 ? ' zero' : '') + '"' + (o.acao ? ' data-acao="' + esc(o.acao) + '"' : '') + '>' + (o.acao ? '<span class="seta">›</span>' : '') +
-    '<div class="rot">' + esc(o.rot) + '</div><div class="val">' + (o.vHtml || fmt(o.v)) + '</div><div class="det">' + (o.det || '') + '</div>' + (o.extra || '') + '</div>';
+  return '<div class="card ' + (o.cor || '') + (o.acao ? ' clic' : '') + (o.sel ? ' sel' : '') + (o.v === 0 ? ' zero' : '') + '"' + (o.acao ? ' data-acao="' + esc(o.acao) + '"' : '') + (o.dica ? ' title="' + esc(o.dica) + '"' : '') + '>' +
+    (o.acao ? '<span class="seta">' + (o.sel ? '✓' : '›') + '</span>' : '') + '<div class="rot">' + esc(o.rot) + '</div><div class="val">' + (o.vHtml || fmt(o.v)) + '</div><div class="det">' + (o.det || '') + '</div>' + (o.extra || '') + '</div>';
 }
 function titulo(t, sub) { return '<div class="titulo"><h2>' + esc(t) + '</h2><span>' + esc(sub || '') + '</span></div>'; }
+function epMat() { return estadoPag.mat || (estadoPag.mat = { modo: 'resultado', sit: '', q: '', pag: 0 }); }
+var CARDS_SIT = [
+  ['', 'Todos os materiais', 'consumo e permanentes', ''], ['agora', 'Iniciar compra agora', 'saldo já no estoque mínimo', 'r'],
+  ['d30', 'Iniciar em até 30 dias', 'data limite no próximo mês', 'a'], ['d90', 'Iniciar em até 90 dias', 'planejar a abertura do processo', 'a'],
+  ['reserva', 'Reserva insuficiente', 'permanentes abaixo da reserva', 'r'], ['excesso', 'Acima do máximo', 'possível excesso de estoque', 'a'],
+  ['ok', 'Dentro da faixa', 'entre mínimo e máximo', 'g'], ['sem', 'Falta consumo', 'informe taxa ou histórico', '']
+];
 function renderGeral() {
-  var b = base(), C = D.col, cons = b.filter(function (x) { return x[R.tipo] === 'CONSUMO'; });
-  var uni = D.unidades.linhas, efet = uni.reduce(function (s, u) { return s + (Number(u.v[2]) || 0); }, 0), vtr = uni.reduce(function (s, u) { return s + (Number(u.v[3]) || 0); }, 0);
+  var b = base(), C = D.col, ep = epMat(), cons = b.filter(function (x) { return x[R.tipo] === 'CONSUMO'; });
+  var uni = D.unidades.linhas, efet = uni.reduce(function (s, u) { return s + (Number(u.v[2]) || 0); }, 0);
   var comDem = cons.filter(function (x) { return Number(x[R.dem]) > 0; }).length;
-  var prazoReal = D.itens.linhas.filter(function (l) { return [C.FASE_INTERNA, C.LICITACAO, C.CONTRATACAO, C.ENTREGA].some(function (k) { return l.p.indexOf(k) < 0 && l.v[k] !== ''; }) || String(l.v[C.ATA]).toUpperCase() === 'S'; }).length;
+  var prazoReal = b.length - b.filter(FILTROS.prazo.f).length;
   var proc = D.processos.linhas.filter(function (l) { return !/^EX/i.test(String(l.v[0])); }).length;
-  var n = function (id) { return b.filter(FILTROS[id].f).length; };
-  var h = titulo('Visão geral', 'clique em um indicador para ver os materiais') +
-    '<p class="dica">Dica: clique em uma barra ou fatia dos gráficos para filtrar a tela por aquele item. Clique de novo para desfazer. Dúvidas: botão "? Como usar o painel".</p>';
-  h += '<div class="secao"><h3>Compras e alertas</h3><div class="cards">' +
-    card({ rot: 'Iniciar compra agora', v: n('agora'), det: 'saldo já no estoque mínimo', cor: 'r', acao: 'f:agora' }) +
-    card({ rot: 'Iniciar em até 30 dias', v: n('d30'), det: 'data limite no próximo mês', cor: 'a', acao: 'f:d30' }) +
-    card({ rot: 'Iniciar em até 90 dias', v: n('d90'), det: 'planejar a abertura do processo', cor: 'a', acao: 'f:d90' }) +
-    card({ rot: 'Reserva técnica insuficiente', v: n('reserva'), det: 'permanentes abaixo da reserva', cor: 'r', acao: 'f:reserva' }) +
-    card({ rot: 'Acima do máximo', v: n('excesso'), det: 'possível excesso de estoque', cor: 'a', acao: 'f:excesso' }) +
-    card({ rot: 'Dentro da faixa', v: n('ok'), det: 'entre mínimo e máximo', cor: 'g', acao: 'f:ok' }) +
-    '</div></div>';
-  h += '<div class="secao"><h3>Base de dados</h3><div class="cards">' +
-    card({ rot: 'Materiais monitorados', v: b.length, det: fmt(cons.length) + ' de consumo · ' + fmt(b.length - cons.length) + ' permanentes', acao: 'p:materiais' }) +
-    card({ rot: 'Falta consumo', v: n('sem'), det: 'clique para preencher', acao: 'p:sem' }) +
-    card({ rot: 'Consumo informado', vHtml: fmt(comDem) + ' <span style="font-size:15px;color:var(--mut)">de ' + fmt(cons.length) + '</span>', det: 'itens de consumo com dado', acao: 'p:itens', extra: '<div class="prog"><i style="width:' + Math.round(comDem / Math.max(cons.length, 1) * 100) + '%"></i></div>' }) +
-    card({ rot: 'Efetivo informado', v: efet, det: uni.length + ' UEOps · ' + fmt(vtr) + ' viaturas no CPELOG', acao: 'p:unidades' }) +
-    card({ rot: 'Prazos reais ou com ata', vHtml: fmt(prazoReal) + ' <span style="font-size:15px;color:var(--mut)">de ' + fmt(D.itens.linhas.length) + '</span>', det: 'os demais usam o padrão (cinza)', acao: 'p:itens', extra: '<div class="prog"><i style="width:' + Math.round(prazoReal / Math.max(D.itens.linhas.length, 1) * 100) + '%"></i></div>' }) +
+  var graf = estadoPag.graf !== false;
+  var h = titulo('Painel', 'clique num card para filtrar a tabela') +
+    '<p class="dica">Os cards, os gráficos e a barra de filtros filtram a <b>tabela de materiais</b> logo abaixo. Clique de novo no card para desfazer. Dúvidas: "? Como usar o painel".</p>';
+  h += '<div class="secao"><h3>Situação dos materiais</h3><div class="cards q4">' + CARDS_SIT.map(function (c) {
+    var v = c[0] ? b.filter(FILTROS[c[0]].f).length : b.length;
+    return card({ rot: c[1], v: v, det: c[2], cor: c[3], acao: 'c:' + c[0], sel: ep.sit === c[0] && (c[0] || pagina === 'geral') });
+  }).join('') + '</div></div>';
+  h += '<div class="secao"><h3>Preenchimento dos dados</h3><div class="cards q4">' +
+    card({ rot: 'Consumo informado', vHtml: fmt(comDem) + ' <span style="font-size:15px;color:var(--mut)">de ' + fmt(cons.length) + '</span>', det: 'clique para preencher os que faltam', acao: 'p:sem', extra: '<div class="prog"><i style="width:' + Math.round(comDem / Math.max(cons.length, 1) * 100) + '%"></i></div>' }) +
+    card({ rot: 'Prazos reais ou com ata', vHtml: fmt(prazoReal) + ' <span style="font-size:15px;color:var(--mut)">de ' + fmt(b.length) + '</span>', det: 'clique para ver os que estão no padrão', acao: 'p:prazo', extra: '<div class="prog"><i style="width:' + Math.round(prazoReal / Math.max(b.length, 1) * 100) + '%"></i></div>' }) +
+    card({ rot: 'Efetivo informado', v: efet, det: uni.length + ' UEOps · clique para editar', acao: 'p:unidades' }) +
     card({ rot: 'Processos de compra', v: proc, det: 'histórico de prazos reais', acao: 'p:processos' }) +
     '</div></div>';
-  h += '<div class="secao"><h3>Gráficos</h3><div class="graficos">' +
+  h += '<div class="secao"><h3>Gráficos <button class="bt" data-acao="graf:1" style="margin-left:8px;font-size:12px;padding:4px 10px">' + (graf ? 'Ocultar' : 'Mostrar') + '</button></h3>' + (graf ? '<div class="graficos">' +
     '<div class="grafico"><div class="rot">Situação dos materiais</div><div class="det">Clique numa fatia para filtrar.</div><div class="tela"><canvas id="gSit"></canvas></div></div>' +
     '<div class="grafico"><div class="rot">Situação por classe</div><div class="det">Clique num pedaço da barra para filtrar por classe e situação.</div><div class="tela"><canvas id="gClasse"></canvas></div></div>' +
     '<div class="grafico"><div class="rot">Compras a iniciar por mês</div><div class="det">Próximos 12 meses. Clique numa coluna para ver o mês.</div><div class="tela"><canvas id="gMes"></canvas></div></div>' +
-    '<div class="grafico"><div class="rot">Famílias com mais alertas</div><div class="det">Comprar agora, em até 90 dias, reserva insuficiente e acima do máximo. Clique para filtrar.</div><div class="tela"><canvas id="gFam"></canvas></div></div>' +
+    '<div class="grafico"><div class="rot">Famílias com mais alertas</div><div class="det">Clique numa barra para filtrar pela família.</div><div class="tela"><canvas id="gFam"></canvas></div></div>' +
     '<div class="grafico"><div class="rot">De onde vem o prazo de compra</div><div class="det">Padrão do sistema x dado real. Clique para filtrar.</div><div class="tela"><canvas id="gOrigem"></canvas></div></div>' +
-    '<div class="grafico"><div class="rot">Mais urgentes</div><div class="det">Clique para ver o cálculo.</div><div id="urgentes" style="max-height:260px;overflow:auto"></div></div>' +
-    '</div></div>';
-  h += '<div class="secao"><h3>' + (estadoPag.todasFam ? 'Todas as famílias' : 'Famílias com alertas') + ' <button class="bt" data-acao="todasfam:1" style="margin-left:8px;font-size:12px;padding:4px 10px">' + (estadoPag.todasFam ? 'Mostrar só com alertas' : 'Mostrar todas') + '</button></h3><div id="famAlerta"></div></div>';
+    '</div>' : '') + '</div>';
+  h += '<div class="secao" id="secTabela"></div>';
+  Object.keys(graficos).forEach(function (k) { graficos[k].destroy(); delete graficos[k]; });
   $('pagina').innerHTML = h;
-  var urg = ordenar(b.filter(function (x) { return /INICIAR|RESERVA/.test(x[R.sit]) || diasAte(x[R.data]) <= 90; })).slice(0, 12);
-  $('urgentes').innerHTML = urg.length ? '<table><tbody>' + urg.map(function (x) { return '<tr class="clic" data-acao="item:' + esc(x[R.cod]) + '"><td><div class="nome">' + esc(curto(x[R.desc])) + '</div><div class="sub">' + esc((D.fam[x[R.fam]] || {}).nome || '') + '</div></td><td>' + chipSit(x[R.sit]) + '<div class="sub">' + dt(x[R.data]) + '</div></td></tr>'; }).join('') + '</tbody></table>' : '<p class="sub">Nada urgente com os filtros e dados atuais.</p>';
-  $('famAlerta').innerHTML = estadoPag.todasFam ? cardsFamilias(b, null, 0) : cardsFamilias(b, function (g) { return g.alertas > 0; }, 12);
-  desenharGraficos(b);
+  renderTabelaMat();
+  if (graf) desenharGraficos(b);
 }
 
 /* ---------- gráficos (Chart.js) ---------- */
@@ -439,6 +442,8 @@ function grafico(id, cfg) {
   if (graficos[id]) graficos[id].destroy();
   var el = $(id); if (!el) return;
   if (typeof Chart === 'undefined') { el.parentNode.innerHTML = '<p class="sub">Gráficos indisponíveis (não foi possível carregar a biblioteca).</p>'; return; }
+  // O filtro redesenha a tela (e destrói este gráfico): adia para depois do clique terminar.
+  if (cfg.options && cfg.options.onClick) { var oc = cfg.options.onClick; cfg.options.onClick = function (e, el) { var x = el.slice(); setTimeout(function () { oc(e, x); }, 0); }; }
   cfg.options = Object.assign({ responsive: true, maintainAspectRatio: false, animation: { duration: 250 }, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { family: 'Inter' } } } } }, cfg.options || {});
   graficos[id] = new Chart(el, cfg);
 }
@@ -501,20 +506,20 @@ function cardsFamilias(b, filtro, limite) {
   }).join('') + '</div>';
 }
 /* ---------- aba Materiais: resultado e preenchimento numa lista só ---------- */
-var CHIPS = [['', 'Todos'], ['agora', 'Comprar agora'], ['d90', 'Em até 90 dias'], ['reserva', 'Reserva insuficiente'], ['excesso', 'Acima do máximo'], ['ok', 'Dentro da faixa'], ['sem', 'Falta consumo']];
 var BASES = [{ v: 'POLICIAL', t: 'Por policial' }, { v: 'VIATURA', t: 'Por viatura' }, { v: 'UNIDADE', t: 'Por fração' }, { v: 'HISTORICO', t: 'Histórico' }];
-function renderMateriais() {
-  var ep = estadoPag.mat || (estadoPag.mat = { modo: 'resultado', sit: '', q: '', pag: 0 }), b = base(), C = D.col;
-  var l = ordenar(b.filter(function (x) { return (!ep.sit || FILTROS[ep.sit].f(x)) && (!ep.q || (x[R.desc] + ' ' + x[R.cod]).toLowerCase().indexOf(ep.q.toLowerCase()) >= 0); }));
+/** Tabela de materiais do painel, filtrada pelo card selecionado, pelos gráficos e pela barra de filtros. */
+function renderTabelaMat() {
+  var ep = epMat(), b = base(), C = D.col, Fi = ep.sit ? FILTROS[ep.sit] : null;
+  var l = ordenar(b.filter(function (x) { return (!Fi || Fi.f(x)) && (!ep.q || (x[R.desc] + ' ' + x[R.cod]).toLowerCase().indexOf(ep.q.toLowerCase()) >= 0); }));
   var np = Math.max(Math.ceil(l.length / POR_PAG), 1); ep.pag = Math.min(ep.pag, np - 1);
   var pg = l.slice(ep.pag * POR_PAG, (ep.pag + 1) * POR_PAG);
-  var h = titulo('Materiais (' + fmt(l.length) + ')', ep.modo === 'resultado' ? 'resultado do cálculo' : 'preencha consumo e prazos') +
-    '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 10px">' +
-    CHIPS.map(function (c) { var n = c[0] ? b.filter(FILTROS[c[0]].f).length : b.length; return '<button class="bt' + (ep.sit === c[0] ? ' pri' : '') + '" data-chip="' + c[0] + '">' + esc(c[1]) + ' <span style="opacity:.7">' + fmt(n) + '</span></button>'; }).join('') + '</div>' +
-    '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px">' +
+  var h = '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px">' +
+    '<h3 style="margin:0;font-size:16px;text-transform:uppercase;letter-spacing:.4px">Materiais · ' + esc(Fi ? Fi.t : 'todos') + ' <span style="color:var(--ouro-txt)">(' + fmt(l.length) + ')</span>' +
+    (ep.sit ? ' <span class="tagf" data-acao="c:" style="font-size:12px;text-transform:none;letter-spacing:0">mostrar todos ✕</span>' : '') + '</h3>' +
+    '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
     '<div style="display:flex;border:1px solid var(--bd);border-radius:6px;overflow:hidden"><button class="bt' + (ep.modo === 'resultado' ? ' pri' : '') + '" data-modo="resultado" style="border:none;border-radius:0">Ver resultado</button><button class="bt' + (ep.modo === 'preencher' ? ' pri' : '') + '" data-modo="preencher" style="border:none;border-radius:0">Preencher dados</button></div>' +
-    '<input id="mBusca" placeholder="Buscar material ou código…" style="min-width:280px" value="' + esc(ep.q) + '">' +
-    (ep.modo === 'preencher' ? '<span class="sub"><i style="color:var(--pad)">Cinza = padrão do sistema</i>; o que você digitar fica preto. Depois clique em Salvar e recalcular.</span>' : '<span class="sub">Clique em "ver" para entender o cálculo.</span>') + '</div>';
+    '<input id="mBusca" placeholder="Buscar material ou código…" style="min-width:260px" value="' + esc(ep.q) + '"></div></div>' +
+    (ep.modo === 'preencher' ? '<p class="dica" style="margin-bottom:8px"><i style="color:var(--pad)">Cinza = padrão do sistema</i>; o que você digitar fica preto e passa a valer. Depois clique em <b>Salvar e recalcular</b>.</p>' : '');
   if (!l.length) h += '<div class="wrap"><p class="sub" style="padding:20px">Nenhum material com estes filtros.</p></div>';
   else if (ep.modo === 'resultado') h += '<div class="wrap"><table>' + tabelaMateriais(pg) + '</table></div>';
   else {
@@ -535,11 +540,10 @@ function renderMateriais() {
           '<td>' + chipSit(x[R.sit]) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
-  $('pagina').innerHTML = h + '<div class="pag" id="mPag"></div>';
-  $('pagina').querySelectorAll('[data-chip]').forEach(function (bt) { bt.onclick = function () { ep.sit = bt.dataset.chip; ep.pag = 0; renderMateriais(); }; });
-  $('pagina').querySelectorAll('[data-modo]').forEach(function (bt) { bt.onclick = function () { ep.modo = bt.dataset.modo; renderMateriais(); }; });
-  $('mBusca').onchange = function () { ep.q = this.value; ep.pag = 0; renderMateriais(); };
-  paginar('mPag', np, ep.pag, function (p) { ep.pag = p; renderMateriais(); window.scrollTo(0, 0); });
+  $('secTabela').innerHTML = h + '<div class="pag" id="mPag"></div>';
+  $('secTabela').querySelectorAll('[data-modo]').forEach(function (bt) { bt.onclick = function () { ep.modo = bt.dataset.modo; renderTabelaMat(); }; });
+  $('mBusca').onchange = function () { ep.q = this.value; ep.pag = 0; renderTabelaMat(); };
+  paginar('mPag', np, ep.pag, function (p) { ep.pag = p; renderTabelaMat(); $('secTabela').scrollIntoView({ behavior: 'smooth' }); });
 }
 
 /* ---------- aba Configurações ---------- */
@@ -572,8 +576,7 @@ function render() {
   if (!D) return;
   sincFiltros(); renderNav();
   $('filtrobar').classList.toggle('oculto', pagina === 'config');
-  if (pagina === 'materiais') renderMateriais();
-  else if (pagina === 'config') renderConfig();
+  if (pagina === 'config') renderConfig();
   else { pagina = 'geral'; renderGeral(); }
 }
 
@@ -583,10 +586,11 @@ document.addEventListener('click', function (e) {
   var a = el.dataset.acao, i = a.indexOf(':'), tipo = a.slice(0, i), val = a.slice(i + 1);
   if (tipo === 'f') abrir(FILTROS[val].t, FILTROS[val].d, FILTROS[val].f);
   else if (tipo === 'p') {
-    var IR = { itens: ['materiais', { modo: 'preencher' }], sem: ['materiais', { modo: 'preencher', sit: 'sem' }], unidades: ['config', { sub: 'efetivo' }], processos: ['config', { sub: 'processos' }], materiais: ['materiais', { modo: 'resultado', sit: '' }] }[val] || [val];
+    var IR = { itens: ['materiais', { modo: 'preencher' }], sem: ['materiais', { modo: 'preencher', sit: 'sem' }], prazo: ['materiais', { modo: 'preencher', sit: 'prazo' }], unidades: ['config', { sub: 'efetivo' }], processos: ['config', { sub: 'processos' }], materiais: ['materiais', { modo: 'resultado', sit: '' }] }[val] || [val];
     ir(IR[0], IR[1]);
   }
-  else if (tipo === 'todasfam') { estadoPag.todasFam = !estadoPag.todasFam; renderGeral(); }
+  else if (tipo === 'c') { var ep = epMat(); ep.sit = (ep.sit === val && val) ? '' : val; ep.pag = 0; if (pagina !== 'geral') { pagina = 'geral'; render(); } else renderGeral(); $('secTabela').scrollIntoView({ behavior: 'smooth' }); }
+  else if (tipo === 'graf') { estadoPag.graf = estadoPag.graf === false; renderGeral(); }
   else if (tipo === 'fam') { var f = D.fam[val] || {}; abrir((f.nome || val) + ' (' + val + ')', (f.desc || '') + (f.classe ? ' · classe ' + f.classe : ''), function (x) { return x[R.fam] === val; }); }
   else if (tipo === 'item') abrir('Material ' + val, '', function (x) { return String(x[R.cod]) === val; });
 });
