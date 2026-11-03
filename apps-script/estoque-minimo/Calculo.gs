@@ -59,11 +59,16 @@ function criticidade(notas, pesos, p) {
  * a demanda por direcionador (efetivo × taxa) e a histórica.
  */
 function demandaMensal(item, efetivo) {
-  var direcionador = { POLICIAL: efetivo.policiais, VIATURA: efetivo.viaturas, UNIDADE: efetivo.unidades }[item.base];
+  // Só a base do item entra na conta (nunca soma policial + viatura + fração).
+  // item.qtdBase = quantos policiais/viaturas/frações usam ESTE material (ex.: viaturas com aquela medida de pneu);
+  // sem ele, usa o total da base.
+  var total = { POLICIAL: efetivo.policiais, VIATURA: efetivo.viaturas, UNIDADE: efetivo.unidades }[item.base];
+  var direcionador = item.qtdBase > 0 && total !== undefined ? item.qtdBase : total;
   var porTaxa = direcionador !== undefined && item.taxa > 0 ? direcionador * item.taxa : null;
   var hist = item.consumoHistorico > 0 ? item.consumoHistorico : null;
   var adotada, fonte;
-  if (item.base !== 'HISTORICO' && porTaxa !== null) { adotada = porTaxa; fonte = item.base.toLowerCase() + ' × taxa'; }
+  var nomes = { POLICIAL: 'policiais', VIATURA: 'viaturas', UNIDADE: 'frações' };
+  if (item.base !== 'HISTORICO' && porTaxa !== null) { adotada = porTaxa; fonte = Math.round(direcionador) + ' ' + nomes[item.base] + (item.qtdBase > 0 ? ' que usam o item' : ' (total)') + ' × ' + item.taxa + '/mês'; }
   else { adotada = hist; fonte = hist === null ? 'sem dado' : 'histórico'; }
   var divergencia = porTaxa && hist ? (hist - porTaxa) / porTaxa : null;
   return { demanda: adotada, fonte: fonte, porTaxa: porTaxa, historico: hist, divergencia: divergencia };

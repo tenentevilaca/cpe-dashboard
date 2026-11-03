@@ -24,7 +24,7 @@ function planilha_() {
   if (!ss) ss = SpreadsheetApp.getActive();
   if (!ss) ss = SpreadsheetApp.create('Estoque mínimo - CPELOG (dados do painel)');
   if (ss.getId() !== id) props.setProperty('PLANILHA_ID', ss.getId());
-  if (!ss.getSheetByName('RESULTADOS')) configurarAbas_(ss);
+  if (!ss.getSheetByName('RESULTADOS') || props.getProperty('ESQUEMA') !== VERSAO_ESQUEMA) { configurarAbas_(ss); props.setProperty('ESQUEMA', VERSAO_ESQUEMA); }
   return ss;
 }
 
@@ -39,8 +39,13 @@ function configurar() { configurarAbas_(planilha_()); aviso_('Abas criadas. Conf
 function configurarAbas_(ss) {
   var seeds = { PARAMETROS: PARAMETROS_PADRAO, FAMILIAS: FAMILIAS_PADRAO, UNIDADES: UNIDADES_EXEMPLO, ITENS: ITENS_EXEMPLO, PROCESSOS: PROCESSOS_EXEMPLO };
   Object.keys(ABAS).forEach(function (nome) {
-    if (ss.getSheetByName(nome)) return;
-    var sh = ss.insertSheet(nome), cab = ABAS[nome];
+    var existente = ss.getSheetByName(nome), cab = ABAS[nome];
+    if (existente) {
+      // Versão nova com colunas a mais: só completa o cabeçalho, sem mexer nos dados.
+      if (existente.getLastColumn() < cab.length) existente.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold').setBackground('#1f3864').setFontColor('#ffffff').setWrap(true);
+      return;
+    }
+    var sh = ss.insertSheet(nome);
     sh.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold').setBackground('#1f3864').setFontColor('#ffffff').setWrap(true);
     sh.setFrozenRows(1);
     var dados = seeds[nome];
@@ -80,11 +85,7 @@ function recalcular() {
     familias[String(r[0]).trim()] = { id: r[0], nome: r[1], tipo: String(r[2]).trim().toUpperCase(), ESS: r[4], SEG: r[5], SUB: r[6], CTL: r[7], VAR: r[8], TR: r[9], TRV: r[10], leadTimeDias: num_(r[11]), base: String(r[12]).trim().toUpperCase(), taxaIndisponibilidade: num_(r[13]) };
   });
 
-  var ef = { policiais: 0, viaturas: 0, unidades: 0 };
-  linhas_(ss, 'UNIDADES').forEach(function (r) {
-    if (r[5] !== '' && !sim_(r[5])) return;
-    ef.policiais += num_(r[2]) || 0; ef.viaturas += num_(r[3]) || 0; ef.unidades += num_(r[4]) || 0;
-  });
+  var ef = totaisBase_(ss);
 
   // Processos: calcula a duração de cada fase e o total (demanda -> entrega).
   var shProc = ss.getSheetByName('PROCESSOS'), procs = [];
@@ -118,6 +119,7 @@ function recalcular() {
       ataVigente: sim_(r[COL.ATA]), prazoAta: num_(r[COL.PRAZO_ATA]),
       fases: { interna: num_(r[COL.FASE_INTERNA]), licitacao: num_(r[COL.LICITACAO]), contratacao: num_(r[COL.CONTRATACAO]), entrega: num_(r[COL.ENTREGA]), distribuicao: num_(r[COL.DISTRIBUICAO]) },
       fasesReais: { interna: real(COL.FASE_INTERNA), licitacao: real(COL.LICITACAO), contratacao: real(COL.CONTRATACAO), entrega: real(COL.ENTREGA) },
+      qtdBase: real(COL.QTD_BASE) ? num_(r[COL.QTD_BASE]) : null,
       parque: num_(r[COL.PARQUE]) || 0, taxaIndisponibilidade: num_(r[COL.INDISP]) !== null ? num_(r[COL.INDISP]) : (fam.taxaIndisponibilidade || 0)
     };
     var x = calcularItem(item, fam, ef, estat, p, hoje);
@@ -149,6 +151,16 @@ function recalcular() {
   aviso_(saida.length + ' itens calculados.');
 }
 
+/** Totais das bases de consumo (UEOps com Considerar = S). */
+function totaisBase_(ss) {
+  var ef = { policiais: 0, viaturas: 0, unidades: 0 };
+  linhas_(ss, 'UNIDADES').forEach(function (r) {
+    if (r[5] !== '' && !sim_(r[5])) return;
+    ef.policiais += num_(r[2]) || 0; ef.viaturas += num_(r[3]) || 0; ef.unidades += num_(r[4]) || 0;
+  });
+  return ef;
+}
+
 function ehPadrao_(cor) { return String(cor || '').toLowerCase() === COR_PADRAO; }
 
 /**
@@ -161,6 +173,7 @@ function preencherPadroes_(ss) {
   if (!sh || !fs || sh.getLastRow() < 2) return;
   var fam = {};
   linhas_(ss, 'FAMILIAS').forEach(function (r) { fam[String(r[0]).trim()] = { tipo: String(r[2]).toUpperCase(), lt: num_(r[11]), base: r[12], indisp: r[13] }; });
+  var ef = totaisBase_(ss), totalPor = { POLICIAL: ef.policiais, VIATURA: ef.viaturas, UNIDADE: ef.unidades };
   var n = sh.getLastRow() - 1, nc = ABAS.ITENS.length;
   var rg = sh.getRange(2, 1, n, nc), v = rg.getValues(), c = rg.getFontColors();
   var mudou = false;
@@ -172,6 +185,9 @@ function preencherPadroes_(ss) {
     padrao[COL.INDISP] = f.tipo === 'PERMANENTE' ? f.indisp : '';
     padrao[COL.FASE_INTERNA] = fp.interna; padrao[COL.LICITACAO] = fp.licitacao; padrao[COL.CONTRATACAO] = fp.contratacao;
     padrao[COL.ENTREGA] = fp.entrega; padrao[COL.DISTRIBUICAO] = fp.distribuicao;
+    // Quantidade da base: padrão = total (cinza). Base de consumo vem da linha (já com o padrão da família aplicado acima na ordem de COLUNAS_PADRAO).
+    var baseItem = String(r[COL.BASE] || (f.tipo === 'CONSUMO' ? f.base : '')).toUpperCase();
+    padrao[COL.QTD_BASE] = f.tipo === 'CONSUMO' && totalPor[baseItem] !== undefined ? (totalPor[baseItem] || '') : '';
     COLUNAS_PADRAO.forEach(function (col) {
       if (r[col] === '' || ehPadrao_(c[i][col])) {
         if (r[col] !== padrao[col] || (padrao[col] !== '' && !ehPadrao_(c[i][col]))) { r[col] = padrao[col]; mudou = true; }
@@ -293,6 +309,7 @@ function dadosWeb() {
     parametros: tabelaWeb_(ss, 'PARAMETROS'),
     unidades: tabelaWeb_(ss, 'UNIDADES'),
     processos: tabelaWeb_(ss, 'PROCESSOS'),
+    frota: tabelaWeb_(ss, 'FROTA'),
     colunasPadrao: COLUNAS_PADRAO,
     col: COL
   };

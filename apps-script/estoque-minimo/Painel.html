@@ -202,6 +202,7 @@
     <ol>
       <li><b>Configurações → Efetivo:</b> informe o número de policiais de cada UEOp.</li>
       <li><b>Painel → card "Consumo informado"</b> (abre a tabela em Preencher dados com os itens sem consumo): para cada material de consumo, escolha a <b>base</b> e informe a <b>taxa por mês</b> (ex.: 0,5 pacote por policial por mês) ou o <b>consumo histórico mensal</b>.</li>
+      <li><b>Qtd. que usa:</b> a taxa é multiplicada só pelos policiais, viaturas ou frações que <b>realmente usam aquele material</b>. Em cinza vem o total da base; troque pelo número real (ex.: um pneu 265/65 R17 só serve às viaturas daquele modelo; veja Configurações → Frota por modelo). Assim o sistema não manda comprar a mais.</li>
       <li>Prazos: as cinco fases (fase interna, licitação, contratação, entrega, distribuição) vêm com o <span style="color:var(--pad);font-style:italic">padrão do sistema em cinza</span>. Digite o valor real por cima quando souber; ele fica preto e passa a valer. Apague para voltar ao padrão. Se houver <b>ata de registro de preços</b>, marque "Sim" e informe o prazo de entrega da ata.</li>
       <li>Clique em <b>Salvar e recalcular</b> (barra que aparece embaixo quando há alterações).</li>
     </ol>
@@ -210,7 +211,7 @@
     <dl>
       <dt>Família de criticidade</dt><dd>Grupo de materiais com o mesmo efeito da falta, o mesmo comportamento de consumo e a mesma dinâmica de reposição (ex.: pneus separados de peças de reparo).</dd>
       <dt>Nota e classe</dt><dd>Média ponderada dos critérios (0 a 100). Operacional = proteção máxima; Funcional = moderada; Administrativo = mínima. Essencialidade 5 é sempre Operacional.</dd>
-      <dt>Consumo/mês</dt><dd>Efetivo (ou viaturas, ou frações) × taxa, ou o consumo histórico informado.</dd>
+      <dt>Consumo/mês</dt><dd>Quantidade que usa o item × taxa, ou o consumo histórico informado. Cada material usa <b>uma única base</b> (policial, viatura ou fração), nunca a soma delas: pneu é calculado por viatura, papel higiênico por policial, material de manutenção predial por fração.</dd>
       <dt>Prazo (dias)</dt><dd>Tempo real de reposição: da demanda até o material chegar na ponta.</dd>
       <dt>Estoque mínimo</dt><dd>Consumo durante o prazo + margem de segurança da classe. É o <b>gatilho</b>: ao chegar nele, inicia-se a compra.</dd>
       <dt>Estoque máximo</dt><dd>Mínimo + consumo do horizonte de cobertura da compra. É o teto contra acúmulo.</dd>
@@ -244,6 +245,12 @@ function fmt(n) { return n === '' || n === null || n === undefined ? '' : (isNaN
 function dt(s) { return !s ? '' : s === 'IMEDIATO' ? '<b class="num-r">Agora</b>' : new Date(s + 'T12:00').toLocaleDateString('pt-BR'); }
 function quando(s) { return s ? new Date(s).toLocaleString('pt-BR') : 'nunca'; }
 function curto(d) { d = String(d || '').replace(/^\d{6,9}\s*-\s*/, ''); var i = d.indexOf(' - '); d = i > 0 ? d.slice(0, i) : d; d = d.split(' › ').pop(); return d.length > 70 ? d.slice(0, 68) + '…' : d; }
+/** Características que distinguem materiais de mesmo nome (ex.: medida e aro do pneu). */
+function detalhe(d) {
+  var out = [], re = /(MEDIDA|ARO|MARCA\/MODELO|MARCA\/MODELO MOTO|CALIBRE|TAMANHO|CAPACIDADE|IDENTIFICACAO|POTENCIA)\s*:\s*([^;]+)/gi, m;
+  while ((m = re.exec(String(d || ''))) && out.length < 3) { var v = m[2].trim(); if (v && v !== '-') out.push(m[1].toLowerCase().replace('marca/modelo', 'modelo') + ' ' + (v.length > 28 ? v.slice(0, 27) + '…' : v)); }
+  return out.join(' · ');
+}
 function chipClasse(c) { return c ? '<span class="chip c-' + esc(c) + '">' + esc(c) + '</span>' : ''; }
 function chipSit(s) { var x = SIT[s] || [s, 's-c']; return s ? '<span class="chip ' + x[1] + '">' + esc(x[0]) + '</span>' : ''; }
 function diasAte(s) { if (!s) return Infinity; if (s === 'IMEDIATO') return -1; return (new Date(s) - new Date()) / 864e5; }
@@ -368,7 +375,7 @@ function tabelaMateriais(lista) {
   return '<thead><tr><th>Material</th><th>Família</th><th>Situação</th><th>Iniciar compra até</th><th class="n">Consumo/mês</th><th class="n">Prazo (dias)</th><th class="n">Saldo</th><th class="n">Mínimo</th><th class="n">Máximo</th><th class="n">Comprar</th><th>Cálculo</th></tr></thead><tbody>' +
     lista.map(function (x) {
       var perm = x[R.tipo] === 'PERMANENTE';
-      return '<tr><td title="' + esc(x[R.desc]) + '"><div class="nome">' + esc(curto(x[R.desc])) + '</div><div class="sub">' + esc(x[R.cod]) + ' · ' + (perm ? 'Permanente' : 'Consumo') + '</div></td>' +
+      return '<tr><td title="' + esc(x[R.desc]) + '"><div class="nome">' + esc(curto(x[R.desc])) + '</div>' + (detalhe(x[R.desc]) ? '<div class="sub" style="color:var(--tx)">' + esc(detalhe(x[R.desc])) + '</div>' : '') + '<div class="sub">' + esc(x[R.cod]) + ' · ' + (perm ? 'Permanente' : 'Consumo') + '</div></td>' +
         '<td><div class="sub">' + esc((D.fam[x[R.fam]] || {}).nome || x[R.fam]) + '</div>' + chipClasse(x[R.classe]) + '</td><td>' + chipSit(x[R.sit]) + '</td><td>' + dt(x[R.data]) + '</td>' +
         '<td class="n">' + (perm ? '<span class="sub">–</span>' : fmt(x[R.dem])) + '</td><td class="n">' + fmt(x[R.lt]) + '</td><td class="n">' + fmt(x[R.pos]) + '</td>' +
         '<td class="n">' + fmt(x[R.min]) + (perm ? ' <span class="sub">reserva</span>' : '') + '</td><td class="n">' + fmt(x[R.max]) + '</td>' +
@@ -525,16 +532,16 @@ function renderTabelaMat() {
   else {
     var porCod = {}; D.itens.linhas.forEach(function (r) { porCod[String(r.v[C.CODIGO])] = r; });
     var famOpts = Object.keys(D.fam).sort().map(function (id) { return { v: id, t: id + ' · ' + D.fam[id].nome }; });
-    h += '<div class="wrap"><table><thead><tr class="grupo"><th class="fixa"></th><th colspan="2"></th><th colspan="3">Consumo</th><th colspan="3">Compra</th><th colspan="5">Prazo do processo (dias)</th><th></th></tr>' +
-      '<tr><th class="fixa">Material</th><th>Família</th><th class="n">Saldo / parque</th><th>Base</th><th>Taxa/mês</th><th>Histórico/mês</th><th>Em trânsito</th><th>Ata vigente</th><th>Prazo da ata</th><th>Fase interna</th><th>Licitação</th><th>Contratação</th><th>Entrega</th><th>Distribuição</th><th>Situação</th></tr></thead><tbody>' +
+    h += '<div class="wrap"><table><thead><tr class="grupo"><th class="fixa"></th><th colspan="2"></th><th colspan="4">Consumo</th><th colspan="3">Compra</th><th colspan="5">Prazo do processo (dias)</th><th></th></tr>' +
+      '<tr><th class="fixa">Material</th><th>Família</th><th class="n">Saldo / parque</th><th>Base</th><th title="Quantos policiais, viaturas ou frações usam este material">Qtd. que usa</th><th>Taxa/mês</th><th>Histórico/mês</th><th>Em trânsito</th><th>Ata vigente</th><th>Prazo da ata</th><th>Fase interna</th><th>Licitação</th><th>Contratação</th><th>Entrega</th><th>Distribuição</th><th>Situação</th></tr></thead><tbody>' +
       pg.map(function (x) {
         var r = porCod[String(x[R.cod])]; if (!r) return '';
         var v = r.v, perm = v[C.TIPO] === 'PERMANENTE';
         function f(col, o) { o = o || {}; o.padrao = r.p.indexOf(col) >= 0; return '<td>' + campo('ITENS', r, col, v[col], o) + '</td>'; }
         var nada = '<td class="sub">–</td>';
-        return '<tr><td class="fixa" title="' + esc(v[C.DESCRICAO]) + '"><div class="nome">' + esc(curto(v[C.DESCRICAO])) + '</div><div class="sub">' + esc(v[C.CODIGO]) + ' · ' + chipClasse(x[R.classe]) + '</div></td>' +
+        return '<tr><td class="fixa" title="' + esc(v[C.DESCRICAO]) + '"><div class="nome">' + esc(curto(v[C.DESCRICAO])) + '</div>' + (detalhe(v[C.DESCRICAO]) ? '<div class="sub" style="color:var(--tx)">' + esc(detalhe(v[C.DESCRICAO])) + '</div>' : '') + '<div class="sub">' + esc(v[C.CODIGO]) + ' · ' + chipClasse(x[R.classe]) + '</div></td>' +
           f(C.FAMILIA, { lista: famOpts }) + '<td class="n">' + fmt(v[C.SALDO]) + (perm ? ' <span class="sub">/ ' + fmt(v[C.PARQUE]) + '</span>' : '') + '</td>' +
-          (perm ? nada + nada + nada : f(C.BASE, { lista: BASES }) + f(C.TAXA, { dica: 'Unidades por mês para cada policial, viatura ou fração' }) + f(C.HIST, { dica: 'Consumo médio mensal observado' })) +
+          (perm ? nada + nada + nada + nada : f(C.BASE, { lista: BASES }) + (String(v[C.BASE]).toUpperCase() === 'HISTORICO' ? nada : f(C.QTD_BASE, { dica: 'Quantos policiais, viaturas ou frações usam ESTE material. Ex.: só as viaturas com esta medida de pneu. Cinza = total da base.' })) + f(C.TAXA, { dica: 'Unidades por mês para cada policial, viatura ou fração' }) + f(C.HIST, { dica: 'Consumo médio mensal observado' })) +
           f(C.TRANSITO) + f(C.ATA, { lista: [{ v: '', t: '—' }, { v: 'S', t: 'Sim' }, { v: 'N', t: 'Não' }] }) + f(C.PRAZO_ATA) +
           f(C.FASE_INTERNA, { dica: 'Da demanda à abertura do processo' }) + f(C.LICITACAO, { dica: 'Da abertura à homologação' }) + f(C.CONTRATACAO, { dica: 'Da homologação ao empenho' }) + f(C.ENTREGA, { dica: 'Do empenho à entrega no almoxarifado' }) + f(C.DISTRIBUICAO, { dica: 'Do almoxarifado à ponta' }) +
           '<td>' + chipSit(x[R.sit]) + '</td></tr>';
@@ -552,12 +559,14 @@ function tabelaHtml(texto, aba, t, cols) {
   return '<p class="dica">' + texto + '</p><div class="wrap"><table><thead><tr>' + cols.map(function (c) { return '<th' + (c.n ? ' class="n"' : '') + '>' + esc(c.t) + '</th>'; }).join('') + '</tr></thead><tbody>' +
     t.linhas.map(function (r) { return '<tr>' + cols.map(function (c) { var x = r.v[c.i]; if (c.edit) return '<td>' + campo(aba, r, c.i, x, { lista: c.lista }) + '</td>'; if (c.fmt) return '<td>' + c.fmt(x, r.v) + '</td>'; return '<td class="' + (c.n ? 'n' : '') + (c.mut ? ' sub' : '') + '">' + (c.n ? fmt(x) : esc(x)) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
 }
-var SUBS = [['efetivo', 'Efetivo'], ['familias', 'Famílias e notas'], ['pesos', 'Pesos e parâmetros'], ['processos', 'Processos de compra']];
+var SUBS = [['efetivo', 'Efetivo'], ['frota', 'Frota por modelo'], ['familias', 'Famílias e notas'], ['pesos', 'Pesos e parâmetros'], ['processos', 'Processos de compra']];
 function renderConfig() {
   var sub = estadoPag.cfg || 'efetivo', h = titulo('Configurações', 'dados que alimentam o cálculo') +
     '<div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px">' + SUBS.map(function (x) { return '<button class="bt' + (sub === x[0] ? ' pri' : '') + '" data-sub="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
   if (sub === 'efetivo') h += tabelaHtml('Viaturas e frações vêm do CPELOG. O <b>efetivo (nº de policiais)</b> multiplica a taxa dos itens consumidos "por policial". Alterar aqui não muda nada no CPELOG.', 'UNIDADES', D.unidades, [
     { i: 0, t: 'UEOp' }, { i: 2, t: 'Policiais (efetivo)', edit: true }, { i: 3, t: 'Viaturas', edit: true }, { i: 4, t: 'Frações', edit: true }, { i: 5, t: 'Considerar', edit: true, lista: [{ v: 'S', t: 'Sim' }, { v: 'N', t: 'Não' }] }]);
+  if (sub === 'frota') h += tabelaHtml('Viaturas do BIMG agrupadas por marca/modelo (somente leitura, vem do CPELOG). Use para preencher a <b>Qtd. que usa</b> de pneus, filtros e peças: por exemplo, se um pneu só serve às L200 Triton, informe o número delas em vez da frota inteira.', 'FROTA', D.frota || { linhas: [] }, [
+    { i: 0, t: 'Marca / modelo' }, { i: 3, t: 'Tipo', mut: true }, { i: 1, t: 'Viaturas', n: true }, { i: 2, t: 'Em uso', n: true }]);
   if (sub === 'familias') h += tabelaHtml('Notas de 1 (baixo) a 5 (alto) por critério. A nota final (0-100) e a classe usam os pesos. Prazo padrão = dias da demanda até a entrega, sem a distribuição.', 'FAMILIAS', D.familias, [
     { i: 0, t: 'ID' }, { i: 1, t: 'Família', fmt: function (x, v) { return '<div class="nome">' + esc(x) + '</div><div class="sub">' + esc(v[3]) + '</div>'; } }, { i: 2, t: 'Tipo', mut: true },
     { i: 4, t: 'Essencialidade', edit: true, lista: NOTA }, { i: 5, t: 'Risco à segurança', edit: true, lista: NOTA }, { i: 6, t: 'Substituição', edit: true, lista: NOTA },

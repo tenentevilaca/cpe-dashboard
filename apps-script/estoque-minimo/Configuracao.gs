@@ -18,7 +18,8 @@ var ABAS = {
     'Ata de registro de preços vigente (S/N)', 'Prazo de entrega da ata (dias)',
     'Fase interna: demanda até abertura do processo (dias)', 'Licitação: abertura até homologação (dias)',
     'Contratação: homologação até empenho (dias)', 'Entrega do fornecedor (dias)', 'Distribuição até a ponta (dias)',
-    'Atualizado do CPELOG em'],
+    'Atualizado do CPELOG em', 'Quantidade da base que usa o item'],
+  FROTA: ['Modelo / marca (BIMG)', 'Viaturas', 'Em uso', 'Tipo'],
   PROCESSOS: ['Nº do processo', 'Código do item', 'Família', 'Data da demanda', 'Data de abertura do processo',
     'Data da homologação', 'Data do empenho', 'Data de entrega no almoxarifado',
     'Fase interna (dias)', 'Licitação (dias)', 'Contratação (dias)', 'Entrega (dias)', 'Total (dias)'],
@@ -177,13 +178,16 @@ var FAMILIAS_PADRAO = [
   ["P99", "A revisar (permanente)", "PERMANENTE", "Não enquadrados pelas regras: reclassificar na aba ITENS", 3, 3, 3, 3, "", 3, 3, 240, "", 0.05],
 ];
 
+/** Muda quando a estrutura das abas muda; força completar cabeçalhos em planilhas já existentes. */
+var VERSAO_ESQUEMA = '2';
+
 /** Índices (base 0) das colunas da aba ITENS. */
 var COL = { CODIGO: 0, DESCRICAO: 1, TIPO: 2, FAMILIA: 3, GRUPO: 4, UNIDADE_MEDIDA: 5, BASE: 6, TAXA: 7, HIST: 8, DESVIO: 9,
   SALDO: 10, TRANSITO: 11, PARQUE: 12, INDISP: 13, ATA: 14, PRAZO_ATA: 15, FASE_INTERNA: 16, LICITACAO: 17,
-  CONTRATACAO: 18, ENTREGA: 19, DISTRIBUICAO: 20, ATUALIZADO: 21 };
+  CONTRATACAO: 18, ENTREGA: 19, DISTRIBUICAO: 20, ATUALIZADO: 21, QTD_BASE: 22 };
 
 /** Colunas que o sistema preenche com valor padrão (texto cinza) e o usuário pode substituir pelo real. */
-var COLUNAS_PADRAO = [COL.BASE, COL.INDISP, COL.FASE_INTERNA, COL.LICITACAO, COL.CONTRATACAO, COL.ENTREGA, COL.DISTRIBUICAO];
+var COLUNAS_PADRAO = [COL.BASE, COL.QTD_BASE, COL.INDISP, COL.FASE_INTERNA, COL.LICITACAO, COL.CONTRATACAO, COL.ENTREGA, COL.DISTRIBUICAO];
 var COR_PADRAO = '#9e9e9e';
 
 /** Como o tempo de compra padrão da família se divide entre as fases (estimativa; o real substitui). */

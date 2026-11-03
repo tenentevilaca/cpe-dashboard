@@ -69,6 +69,8 @@ Apagar a célula devolve o padrão cinza no próximo recálculo. A justificativa
 prazo usado foi `padrão do sistema`, `fases informadas no item`, `histórico de N processo(s)` ou
 `ata de registro de preços`.
 
+A **Qtd. que usa** (padrão = total da base, em cinza) diz quantos policiais, viaturas ou frações usam aquele material; a taxa é multiplicada só por ela. Ex.: um pneu de uma medida usa só as viaturas que rodam com ela (Configurações → Frota por modelo ajuda a contar).
+
 O padrão das fases divide o tempo de compra da família em 20% fase interna, 45% licitação,
 10% contratação e 25% entrega, mais 10 dias de distribuição (`DIVISAO_FASES` em `Configuracao.gs`).
 

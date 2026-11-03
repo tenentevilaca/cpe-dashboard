@@ -91,8 +91,8 @@ function lerCatalogoCpelog_() {
   var clsPerm = {};
   lerTabela_('classes_permanentes', 'select=codigo_numerico,classe_corrigida,subclasse_corrigida&order=id.asc')
     .forEach(function (c) { clsPerm[c.codigo_numerico] = [c.classe_corrigida, c.subclasse_corrigida].filter(Boolean).join(' / '); });
-  var viaturasPorFracao = {};
-  lerTabela_('bimg', 'select=codigo_material,material,destinacao_bem,grupo,subgrupo,adicionado_manualmente,codigo_unidade_responsavel&deleted_at=is.null&order=id.asc')
+  var viaturasPorFracao = {}, frota = {};
+  lerTabela_('bimg', 'select=codigo_material,material,marca,modelo,destinacao_bem,grupo,subgrupo,adicionado_manualmente,codigo_unidade_responsavel&deleted_at=is.null&order=id.asc')
     .forEach(function (b) {
       var desc = String(b.material || '').replace(/\s*-\s*$/, '').trim();
       var k = b.codigo_material ? String(b.codigo_material) : 'MANUAL-' + normalizar_(desc).slice(0, 50).trim();
@@ -102,9 +102,13 @@ function lerCatalogoCpelog_() {
       if (b.destinacao_bem === 'ESTOCADO') c.saldo += 1;
       if (/VIATURA|CAMIONETA|MOTOCICLETA|AUTOMOVEL|FURGAO|UTILITARIO|JEEP/.test(normalizar_(desc))) {
         var f = String(b.codigo_unidade_responsavel || ''); viaturasPorFracao[f] = (viaturasPorFracao[f] || 0) + 1;
+        var mod = [b.marca, b.modelo].filter(Boolean).join(' ').trim() || '(modelo não informado)';
+        var fr = frota[mod + '|' + desc] || (frota[mod + '|' + desc] = [mod, 0, 0, desc]);
+        fr[1]++; if (b.destinacao_bem === 'EM USO') fr[2]++;
       }
     });
-  return { itens: Object.keys(cat).map(function (k) { return cat[k]; }), viaturasPorFracao: viaturasPorFracao };
+  var listaFrota = Object.keys(frota).map(function (k) { return frota[k]; }).sort(function (a, b) { return b[1] - a[1] || (a[0] > b[0] ? 1 : -1); });
+  return { itens: Object.keys(cat).map(function (k) { return cat[k]; }), viaturasPorFracao: viaturasPorFracao, frota: listaFrota };
 }
 
 /** Importa e mescla: atualiza colunas do sistema, preserva tudo o que o usuário digitou. */
@@ -149,6 +153,9 @@ function importarCpelog() {
   }
   preencherPadroes_(ss);
   importarUnidades_(ss, dados.viaturasPorFracao);
+  var shF = ss.getSheetByName('FROTA');
+  if (shF.getLastRow() > 1) shF.getRange(2, 1, shF.getLastRow() - 1, ABAS.FROTA.length).clearContent();
+  if (dados.frota.length) shF.getRange(2, 1, dados.frota.length, ABAS.FROTA.length).setValues(dados.frota);
   PropertiesService.getScriptProperties().setProperty('ULTIMO_IMPORT', agora.toISOString());
   aviso_(saida.length + ' materiais (' + novos + ' novos). Recalcule para ver os resultados.', 'Importado do CPELOG');
 }

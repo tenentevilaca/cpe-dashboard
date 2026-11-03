@@ -64,5 +64,7 @@ const d2 = run('salvarAlteracoes(' + JSON.stringify(alt) + ')');
 const p2 = d2.itens.linhas.find(r => r.l === papel.l);
 const res = d2.resultados.linhas.find(r => r.v[0] === papel.v[C.CODIGO]).v;
 console.log('depois de salvar: cinza', p2.p, '| resultado', res[4], res[6], res[8], res[9], res[11], res[15]);
+const pneu = d2.itens.linhas.find(r => r.v[C.FAMILIA] === 'C13'); console.log('pneu qtd da base (cinza=total):', pneu.v[C.QTD_BASE], pneu.p.includes(C.QTD_BASE));
+console.log('frota por modelo (top 3):', JSON.stringify(d2.frota.linhas.slice(0, 3).map(r => r.v)), 'total linhas', d2.frota.linhas.length);
 const cnt = {}; d2.resultados.linhas.forEach(r => cnt[r.v[15]] = (cnt[r.v[15]] || 0) + 1); console.log(cnt);
 fs.writeFileSync(process.env.SAIDA || '/dev/null', JSON.stringify(d2));

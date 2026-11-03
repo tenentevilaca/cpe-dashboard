@@ -62,6 +62,17 @@ const ltReal = C.tempoReposicao({ fases: Object.assign({}, fp, { licitacao: 150 
 assert.strictEqual(ltReal.dias, 36 + 150 + 18 + 45 + 10); assert.strictEqual(ltReal.origem, 'fases informadas no item');
 assert.strictEqual(C.tempoReposicao({ fases: fp, fasesReais: {} }, fam.C43, null).origem, 'padrão do sistema');
 
+// Quantidade da base: pneu usado só por 40 das 25+ viaturas da conta, nunca pela frota toda nem pelo efetivo
+const ef2 = { policiais: 1500, viaturas: 780, unidades: 500 };
+const pneuTotal = C.demandaMensal({ base: 'VIATURA', taxa: 0.1 }, ef2);
+const pneuReal = C.demandaMensal({ base: 'VIATURA', taxa: 0.1, qtdBase: 40 }, ef2);
+assert.strictEqual(pneuTotal.demanda, 78); assert.strictEqual(pneuReal.demanda, 4);
+assert.ok(/40 viaturas que usam o item/.test(pneuReal.fonte), pneuReal.fonte);
+// Cada base usa só o seu direcionador
+assert.strictEqual(C.demandaMensal({ base: 'POLICIAL', taxa: 2 }, ef2).demanda, 3000);
+assert.strictEqual(C.demandaMensal({ base: 'UNIDADE', taxa: 2 }, ef2).demanda, 1000);
+assert.strictEqual(C.demandaMensal({ base: 'HISTORICO', taxa: 2, consumoHistorico: 50, qtdBase: 10 }, ef2).demanda, 50);
+
 // Sem dado de consumo
 const r4 = C.calcularItem({ codigo: 'X', familia: 'C42', base: 'HISTORICO' }, fam.C42, ef, {}, p, hoje);
 assert.strictEqual(r4.status, 'Sem demanda informada');
