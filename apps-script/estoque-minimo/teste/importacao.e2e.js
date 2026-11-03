@@ -16,7 +16,9 @@ class Range { constructor(sh, r, c, nr, nc) { Object.assign(this, { sh, r, c, nr
   setFontWeight() { return this; } setBackground() { return this; } setWrap() { return this; } setNumberFormat() { return this; } setBackgrounds() { return this; } setFontStyle() { return this; } }
 class Sheet { constructor(n) { this.n = n; this.d = {}; this.col = {}; } getName() { return this.n; }
   set(r, c, v) { (this.d[r] = this.d[r] || {})[c] = v; } get(r, c) { const v = (this.d[r] || {})[c]; return v === undefined || v === null ? '' : (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) ? new Date(v + 'T12:00') : v); }
-  getRange(r, c, nr = 1, nc = 1) { return new Range(this, r, c, nr, nc); } setFrozenRows() {} getMaxRows() { return 1000; }
+  getRange(r, c, nr = 1, nc = 1) { return new Range(this, r, c, nr, nc); }
+  appendRow(v) { const r = this.getLastRow() + 1; v.forEach((x, j) => this.set(r, j + 1, x)); }
+  deleteRow(r) { const n = this.getLastRow(); for (let i = r; i < n; i++) { this.d[i] = this.d[i + 1] || {}; } delete this.d[n]; } setFrozenRows() {} getMaxRows() { return 1000; }
   getLastRow() { const rs = Object.keys(this.d).map(Number).filter(r => Object.values(this.d[r]).some(v => v !== '' && v !== null)); return rs.length ? Math.max(...rs) : 0; }
   getLastColumn() { let m = 0; Object.values(this.d).forEach(row => Object.keys(row).forEach(c => { if (row[c] !== '') m = Math.max(m, +c); })); return m; } }
 const sheets = {}, props = { CPELOG_USUARIO: process.env.U, CPELOG_SENHA: process.env.P }, cache = {};
@@ -67,4 +69,12 @@ console.log('depois de salvar: cinza', p2.p, '| resultado', res[4], res[6], res[
 const pneu = d2.itens.linhas.find(r => r.v[C.FAMILIA] === 'C13'); console.log('pneu qtd da base (cinza=total):', pneu.v[C.QTD_BASE], pneu.p.includes(C.QTD_BASE));
 console.log('frota por modelo (top 3):', JSON.stringify(d2.frota.linhas.slice(0, 3).map(r => r.v)), 'total linhas', d2.frota.linhas.length);
 const cnt = {}; d2.resultados.linhas.forEach(r => cnt[r.v[15]] = (cnt[r.v[15]] || 0) + 1); console.log(cnt);
+const d3 = run('adicionarProcesso(' + JSON.stringify({ numero: 'TESTE-1', familia: 'C13', demanda: '2025-01-10', abertura: '2025-02-01', homologacao: '2025-05-02', empenho: '2025-05-20', entrega: '2025-07-01' }) + ')');
+const novo = d3.processos.linhas.find(r => r.v[0] === 'TESTE-1');
+console.log('processo incluído: fases', novo.v.slice(8, 13).join(' | '));
+const pneuR = d3.resultados.linhas.find(r => r.v[2] === 'C13').v; console.log('pneu usa:', pneuR[9], pneuR[8], 'dias');
+const ex = d3.processos.linhas.find(r => /^EX/.test(r.v[0]));
+const d4 = run('removerProcesso(' + ex.l + ')'); console.log('após remover exemplo:', d4.processos.linhas.map(r => r.v[0]).join(', '));
+const d5 = run('salvarAlteracoes(' + JSON.stringify([{ aba: 'PROCESSOS', linha: novo.l - 1, coluna: 8, valor: '2025-08-01' }]) + ')');
+console.log('entrega editada pelo calendário -> total', d5.processos.linhas.find(r => r.v[0] === 'TESTE-1').v[12]);
 fs.writeFileSync(process.env.SAIDA || '/dev/null', JSON.stringify(d2));

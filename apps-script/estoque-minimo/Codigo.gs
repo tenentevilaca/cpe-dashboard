@@ -73,6 +73,14 @@ function linhas_(ss, nome) {
 
 function num_(v) { var n = Number(v); return v === '' || v === null || isNaN(n) ? null : n; }
 function sim_(v) { return String(v).trim().toUpperCase().charAt(0) === 'S'; }
+/** Aceita Date, "aaaa-mm-dd" (calendário do painel) ou "dd/mm/aaaa" (digitado na planilha). */
+function dataDe_(x) {
+  if (x instanceof Date) return x;
+  var s = String(x || '').trim(), m;
+  if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/))) return new Date(+m[1], +m[2] - 1, +m[3]);
+  if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))) return new Date(+m[3], +m[2] - 1, +m[1]);
+  return null;
+}
 function dias_(a, b) { return a instanceof Date && b instanceof Date ? Math.round((b - a) / 86400000) : null; }
 
 /** Lê tudo, calcula e grava RESULTADOS, as notas das famílias e os prazos dos processos. */
@@ -92,7 +100,7 @@ function recalcular() {
   var lp = linhas_(ss, 'PROCESSOS');
   if (lp.length) {
     var fases = lp.map(function (r) {
-      var d = [r[3], r[4], r[5], r[6], r[7]].map(function (x) { return x instanceof Date ? x : (x ? new Date(x) : null); });
+      var d = [r[3], r[4], r[5], r[6], r[7]].map(dataDe_);
       var tot = dias_(d[0], d[4]);
       procs.push({ item: String(r[1]).trim(), familia: String(r[2]).trim(), dias: tot });
       return [dias_(d[0], d[1]), dias_(d[1], d[2]), dias_(d[2], d[3]), dias_(d[3], d[4]), tot].map(function (x) { return x === null ? '' : x; });
@@ -274,9 +282,26 @@ function salvarAlteracoes(alteracoes) {
     if (!editaveis[a.aba] || !(a.linha >= 2) || !(a.coluna >= 1)) return;
     var sh = ss.getSheetByName(a.aba), v = String(a.valor === null || a.valor === undefined ? '' : a.valor).trim();
     var cel = sh.getRange(a.linha, a.coluna);
-    cel.setValue(/^-?\d+([.,]\d+)?$/.test(v) ? Number(v.replace(',', '.')) : v);
+    cel.setValue(dataDe_(v) || (/^-?\d+([.,]\d+)?$/.test(v) ? Number(v.replace(',', '.')) : v));
     if (a.aba === 'ITENS' && COLUNAS_PADRAO.indexOf(a.coluna - 1) >= 0) cel.setFontColor('#000000').setFontStyle('normal');
   });
+  recalcular();
+  return dadosWeb();
+}
+
+/** Inclui um processo de compra informado no painel. p = {numero, item, familia, demanda, abertura, homologacao, empenho, entrega}. */
+function adicionarProcesso(p) {
+  var sh = planilha_().getSheetByName('PROCESSOS');
+  sh.appendRow([String(p.numero || 'sem número'), String(p.item || ''), String(p.familia || ''),
+    dataDe_(p.demanda) || '', dataDe_(p.abertura) || '', dataDe_(p.homologacao) || '', dataDe_(p.empenho) || '', dataDe_(p.entrega) || '']);
+  recalcular();
+  return dadosWeb();
+}
+
+/** Remove um processo (linha da aba PROCESSOS), por exemplo as linhas EXEMPLO. */
+function removerProcesso(linha) {
+  var sh = planilha_().getSheetByName('PROCESSOS');
+  if (linha >= 2 && linha <= sh.getLastRow()) sh.deleteRow(linha);
   recalcular();
   return dadosWeb();
 }

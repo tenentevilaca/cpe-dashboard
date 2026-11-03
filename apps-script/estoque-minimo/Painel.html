@@ -102,6 +102,13 @@
   .aviso { background:var(--ambbg); color:var(--amb); border-radius:8px; padding:10px 12px; margin-bottom:14px; font-weight:600; }
   .erro { background:var(--redbg); color:var(--red); border-radius:8px; padding:10px 12px; margin-bottom:14px; }
   .marca { position:fixed; inset:0; pointer-events:none; z-index:35; background-repeat:repeat; opacity:.9; }
+  .q { display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px; border-radius:50%; background:var(--dourado); color:#fff; font-size:11px; font-weight:800; cursor:pointer; vertical-align:middle; text-transform:none; letter-spacing:0; }
+  .q:hover { background:var(--preto); }
+  .esc { width:auto; margin:8px 0; } .esc td { padding:5px 10px; border-bottom:1px solid var(--bd); vertical-align:top; } .esc td.n { width:40px; text-align:center; }
+  details.como { background:var(--card); border:1px solid var(--bd); border-left:4px solid var(--dourado); border-radius:8px; padding:10px 14px; margin-bottom:14px; }
+  details.como summary { font-weight:800; color:var(--ouro-txt); cursor:pointer; text-transform:uppercase; font-size:13px; letter-spacing:.4px; }
+  details.como div { margin-top:8px; } details.como p { max-width:1000px; font-size:14px; color:var(--tx); margin:6px 0; } details.como ol, details.como ul { margin:6px 0 0 18px; padding:0; } details.como li { margin:3px 0; }
+  .form { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; } .form label { display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:700; color:var(--mut); }
   .oculto { display:none !important; }
   @media (max-width:900px) { .layout { flex-direction:column; } aside { width:auto; height:auto; position:static; } .barra { left:0; } main, .topo { padding:14px; } .graficos { grid-template-columns:1fr; } .ajuda dl { grid-template-columns:1fr; } }
 </style>
@@ -207,6 +214,9 @@
       <li>Clique em <b>Salvar e recalcular</b> (barra que aparece embaixo quando há alterações).</li>
     </ol>
 
+    <h3>Dica: o botão ? amarelo</h3>
+    <p>Em <b>Configurações</b> (famílias e notas, pesos e parâmetros, processos de compra) e no modo <b>Preencher dados</b>, cada coluna ou parâmetro tem um <span class="q">?</span>. Clique nele para ver o que é, a escala de valores, o valor recomendado e um exemplo. Cada parte de Configurações também tem um quadro <b>Como preencher</b> no topo.</p>
+
     <h3>7. Glossário do cálculo</h3>
     <dl>
       <dt>Família de criticidade</dt><dd>Grupo de materiais com o mesmo efeito da falta, o mesmo comportamento de consumo e a mesma dinâmica de reposição (ex.: pneus separados de peças de reparo).</dd>
@@ -223,6 +233,24 @@
 
     <h3>8. Segurança</h3>
     <p>O painel só lê o CPELOG. Tudo o que é digitado fica na planilha de dados no seu Google Drive (link "Planilha de dados" no menu). Mantenha o app com acesso restrito: os dados incluem armamento e munição.</p>
+  </div>
+</div></div>
+
+<div class="fundo" id="fundoQ"><div class="janela" style="width:min(720px,94vw)">
+  <header><h2 id="qTitulo"></h2><button class="bt" id="qFechar">Fechar ✕</button></header>
+  <div class="corpo ajuda" id="qCorpo"></div>
+</div></div>
+<div class="fundo" id="fundoProc"><div class="janela" style="width:min(900px,94vw)">
+  <header><h2>Novo processo de compra <span class="q" data-ajuda="proc:geral">?</span></h2><button class="bt" id="pFechar">Fechar ✕</button></header>
+  <div class="corpo"><p class="sub">Preencha o número, a família <b>ou</b> o código do item, e as datas que tiver. Datas que faltarem podem ser completadas depois na tabela.</p>
+    <div class="form">
+      <label>Nº do processo<input id="pNum" placeholder="ex.: SEI 1250.01.0001234/2025-01"></label>
+      <label>Família (ID)<select id="pFam"></select></label>
+      <label>Código do item (opcional)<input id="pItem" placeholder="código SIAD"></label>
+      <label>Demanda<input type="date" id="pD1"></label><label>Abertura do processo<input type="date" id="pD2"></label><label>Homologação<input type="date" id="pD3"></label>
+      <label>Empenho<input type="date" id="pD4"></label><label>Entrega no almoxarifado<input type="date" id="pD5"></label>
+    </div>
+    <div style="margin-top:14px;display:flex;gap:8px"><button class="bt pri" id="pSalvar">Incluir e recalcular</button><button class="bt" id="pCancelar">Cancelar</button></div>
   </div>
 </div></div>
 
@@ -354,6 +382,7 @@ function campo(aba, linha, col, valor, opts) {
   var cls = (opts.padrao && alt[k] === undefined ? 'padrao' : '') + (alt[k] !== undefined ? ' mudou' : '');
   var data = ' data-k="' + esc(k) + '" data-o="' + esc(valor) + '"' + (opts.dica ? ' title="' + esc(opts.dica) + '"' : '');
   if (opts.lista) return '<select class="' + cls + '"' + data + '>' + opts.lista.map(function (o) { var val = (o && o.v !== undefined) ? o.v : o; return '<option value="' + esc(val) + '"' + (String(val) === String(v) ? ' selected' : '') + '>' + esc((o && o.t) || o) + '</option>'; }).join('') + '</select>';
+  if (opts.tipo === 'date') return '<input type="date" class="' + cls + '"' + data + ' value="' + esc(v) + '">';
   return '<input class="' + cls + '"' + data + ' value="' + esc(v) + '" inputmode="decimal">';
 }
 document.addEventListener('change', function (e) {
@@ -367,9 +396,9 @@ $('btSalvar').onclick = function () { var l = Object.keys(alt).map(function (k) 
 
 /* ---------- janela com lista ---------- */
 function abrir(titulo, sub, f) { janela = { titulo: titulo, sub: sub, f: f, pag: 0 }; $('jBusca').value = ''; $('fundo').classList.add('on'); renderJanela(); }
-function fechar() { janela = null; $('fundo').classList.remove('on'); $('fundoAjuda').classList.remove('on'); }
+function fechar() { janela = null; ['fundo', 'fundoAjuda', 'fundoQ', 'fundoProc'].forEach(function (id) { $(id).classList.remove('on'); }); }
 $('jFechar').onclick = fechar; document.addEventListener('keydown', function (e) { if (e.key === 'Escape') fechar(); });
-['fundo', 'fundoAjuda'].forEach(function (id) { $(id).onclick = function (e) { if (e.target === $(id)) fechar(); }; });
+['fundo', 'fundoAjuda', 'fundoQ', 'fundoProc'].forEach(function (id) { $(id).onclick = function (e) { if (e.target === $(id)) fechar(); }; });
 $('jBusca').oninput = function () { janela.pag = 0; renderJanela(); };
 function tabelaMateriais(lista) {
   return '<thead><tr><th>Material</th><th>Família</th><th>Situação</th><th>Iniciar compra até</th><th class="n">Consumo/mês</th><th class="n">Prazo (dias)</th><th class="n">Saldo</th><th class="n">Mínimo</th><th class="n">Máximo</th><th class="n">Comprar</th><th>Cálculo</th></tr></thead><tbody>' +
@@ -533,7 +562,7 @@ function renderTabelaMat() {
     var porCod = {}; D.itens.linhas.forEach(function (r) { porCod[String(r.v[C.CODIGO])] = r; });
     var famOpts = Object.keys(D.fam).sort().map(function (id) { return { v: id, t: id + ' · ' + D.fam[id].nome }; });
     h += '<div class="wrap"><table><thead><tr class="grupo"><th class="fixa"></th><th colspan="2"></th><th colspan="4">Consumo</th><th colspan="3">Compra</th><th colspan="5">Prazo do processo (dias)</th><th></th></tr>' +
-      '<tr><th class="fixa">Material</th><th>Família</th><th class="n">Saldo / parque</th><th>Base</th><th title="Quantos policiais, viaturas ou frações usam este material">Qtd. que usa</th><th>Taxa/mês</th><th>Histórico/mês</th><th>Em trânsito</th><th>Ata vigente</th><th>Prazo da ata</th><th>Fase interna</th><th>Licitação</th><th>Contratação</th><th>Entrega</th><th>Distribuição</th><th>Situação</th></tr></thead><tbody>' +
+      '<tr><th class="fixa">Material</th><th>Família</th><th class="n">Saldo / parque</th><th>Base' + ic('item:base') + '</th><th>Qtd. que usa' + ic('item:qtd') + '</th><th>Taxa/mês' + ic('item:taxa') + '</th><th>Histórico/mês' + ic('item:hist') + '</th><th>Em trânsito' + ic('item:transito') + '</th><th>Ata vigente' + ic('item:ata') + '</th><th>Prazo da ata</th><th>Fase interna' + ic('item:fases') + '</th><th>Licitação</th><th>Contratação</th><th>Entrega</th><th>Distribuição</th><th>Situação</th></tr></thead><tbody>' +
       pg.map(function (x) {
         var r = porCod[String(x[R.cod])]; if (!r) return '';
         var v = r.v, perm = v[C.TIPO] === 'PERMANENTE';
@@ -553,33 +582,138 @@ function renderTabelaMat() {
   paginar('mPag', np, ep.pag, function (p) { ep.pag = p; renderTabelaMat(); $('secTabela').scrollIntoView({ behavior: 'smooth' }); });
 }
 
+/* ---------- ajuda contextual: "?" ao lado de cada campo ---------- */
+var ESCALA = function (l) { return '<table class="esc"><tbody>' + l.map(function (x) { return '<tr><td class="n"><b>' + x[0] + '</b></td><td>' + x[1] + '</td></tr>'; }).join('') + '</tbody></table>'; };
+var AJUDA = {
+  /* critérios das famílias (notas 1 a 5) */
+  'crit:ESS': ['Essencialidade para o policiamento', '<p>O quanto a falta deste material prejudica a <b>missão principal da PM: o policiamento</b>. É o critério mais importante da nota.</p>' +
+    ESCALA([[1, 'Não afeta o serviço (conforto administrativo). Ex.: material educativo.'], [2, 'Afeta só rotinas administrativas. Ex.: expediente, copa.'], [3, 'Afeta o funcionamento da unidade, que dá suporte ao policiamento. Ex.: impressão, manutenção predial.'], [4, 'Degrada o policiamento: o serviço continua, com perda ou improviso. Ex.: lanternas, equipamento de cinto.'], [5, 'Sem ele não há policiamento ou a missão fica em risco. Ex.: munição, pneus, combustível, coletes.']]) +
+    '<p>Com o parâmetro "piso_essencial = S", toda família com nota 5 aqui vira <b>Operacional</b>, mesmo que as outras notas sejam baixas.</p>'],
+  'crit:SEG': ['Risco à segurança na falta', '<p>Se faltar, alguém (policial ou cidadão) fica exposto a risco?</p>' +
+    ESCALA([[1, 'Nenhum risco.'], [2, 'Risco remoto ou indireto.'], [3, 'Risco moderado: exige cuidado ou improviso seguro.'], [4, 'Risco relevante em situações comuns do serviço.'], [5, 'Risco imediato à vida ou à integridade. Ex.: colete balístico, colete salva-vidas, sinalização de bloqueio, torniquete.']])],
+  'crit:SUB': ['Dificuldade de substituição', '<p>Existe outro material que faça o mesmo papel, sem perda, se este faltar?</p>' +
+    ESCALA([[1, 'Há substituto equivalente e fácil de conseguir.'], [2, 'Há substituto com pequena perda.'], [3, 'Há substituto, mas com perda de qualidade ou custo maior.'], [4, 'Substituto raro ou demorado.'], [5, 'Não há substituto: é específico (calibre, modelo de viatura, medida de pneu, peça de um motor).']])],
+  'crit:CTL': ['Controle institucional', '<p>O quanto o material exige controle (cautela, registro, guarda), por norma ou por risco de desvio.</p>' +
+    ESCALA([[1, 'Uso livre.'], [2, 'Controle simples de saída.'], [3, 'Exige registro individual ou cautela.'], [4, 'Controle rigoroso, guarda especial.'], [5, 'Material controlado: armamento, munição, explosivos, medicamentos controlados.']])],
+  'crit:VAR': ['Variabilidade da demanda', '<p>O consumo é estável ou dá picos? Picos exigem mais estoque de segurança.</p>' +
+    ESCALA([[1, 'Praticamente igual todo mês.'], [2, 'Pequenas oscilações.'], [3, 'Oscila ou é sazonal, mas previsível (ex.: uniformes de frio no inverno).'], [4, 'Picos frequentes ligados a operações e eventos.'], [5, 'Picos imprevisíveis e grandes (ex.: combate a incêndio na seca, distúrbios civis).']]) +
+    '<p><b>Automático:</b> se o item tiver "Histórico/mês" e "Desvio" preenchidos, o sistema calcula esta nota sozinho a partir da oscilação real.</p>'],
+  'crit:TR': ['Duração da reposição', '<p>Quanto tempo leva para o material chegar, da demanda até a ponta. Quanto mais demorado, mais estoque é preciso para atravessar o prazo.</p>' +
+    ESCALA([[1, 'Até 30 dias.'], [2, 'Até 60 dias.'], [3, 'Até 120 dias.'], [4, 'Até 240 dias.'], [5, 'Mais de 240 dias.']]) +
+    '<p><b>Automático:</b> quando o item tem prazo (padrão, informado, histórico ou ata), o sistema usa essas faixas (parâmetro "faixas_prazo") e ignora a nota digitada aqui. A nota digitada vale só como reserva.</p>'],
+  'crit:TRV': ['Incerteza da reposição', '<p>O prazo costuma ser cumprido ou atrasa? Incerteza pede mais margem.</p>' +
+    ESCALA([[1, 'Prazo sempre cumprido.'], [2, 'Atrasos raros.'], [3, 'Atrasos ocasionais.'], [4, 'Atrasos frequentes.'], [5, 'Muito incerto: fornecedor único, licitação deserta ou fracassada, entrega parcelada que atrasa.']]) +
+    '<p><b>Automático:</b> com 2 ou mais processos de compra registrados para o item ou a família, o sistema calcula esta nota pela variação real dos prazos.</p>'],
+  'fam:prazo': ['Prazo padrão (dias)', '<p>Tempo típico, em dias, <b>da demanda até a entrega no almoxarifado</b>, sem a distribuição até a ponta. Inclui fase interna, licitação, contratação e entrega do fornecedor.</p>' +
+    '<p>É usado para todo item da família que ainda não tenha prazo informado nem histórico de processos. O sistema divide esse número entre as fases: 20% fase interna, 45% licitação, 10% contratação e 25% entrega (os valores em cinza no item).</p><p><b>Como preencher:</b> use o tempo médio que a sua seção de compras leva para esse tipo de material. Ex.: 180 dias para material de limpeza comprado por pregão anual.</p>'],
+  'fam:base': ['Base de consumo padrão', '<p>Pelo que o consumo dos itens da família é multiplicado: <b>Por policial</b> (efetivo), <b>Por viatura</b>, <b>Por fração</b> (quartéis/sedes) ou <b>Histórico</b> (você informa o consumo mensal total). Cada item usa uma base só; nunca soma policial, viatura e fração.</p><p>Pode ser trocada item a item em Painel → Preencher dados.</p>'],
+  'fam:indisp': ['Taxa de indisponibilidade anual (permanentes)', '<p>Para bens permanentes: que fração do parque fica indisponível por ano (quebra, manutenção longa, extravio, baixa).</p><p><b>Como preencher:</b> em decimal. 0,10 = 10% ao ano. Ex.: viaturas 0,20; rádios 0,10; mobiliário 0,02. Use o histórico de manutenção e baixas quando houver.</p><p>Entra na reserva técnica: parque × taxa × prazo de reposição × fator da classe.</p>'],
+  'fam:nota': ['Nota e classe', '<p>Calculadas automaticamente: média das notas ponderada pelos pesos (aba Pesos e parâmetros), de 0 a 100. A nota define a classe: <b>Operacional</b> (proteção máxima), <b>Funcional</b> (moderada) ou <b>Administrativo</b> (mínima). A classe define a margem de segurança e o nível de serviço.</p>'],
+
+  /* parâmetros */
+  'par:peso': ['Peso de um critério (0 a 10)', '<p>Diz o quanto cada critério conta na nota de criticidade. <b>0</b> = o critério é ignorado; <b>10</b> = máxima importância. O que importa é a proporção entre os pesos: com Essencialidade 10 e Controle 3, a essencialidade pesa mais que o triplo.</p>' +
+    '<p><b>Conta:</b> nota = soma(peso × nota do critério) ÷ soma dos pesos × 20. Notas todas 5 dão 100; todas 1 dão 20.</p><p><b>Recomendação:</b> manter Essencialidade e Risco à segurança como os maiores pesos (a missão vem primeiro) e Controle como o menor. Ao mudar um peso, clique em Salvar e veja na aba Famílias como as classes mudaram.</p>'],
+  'par:lim_operacional': ['Nota mínima para Operacional', '<p>Famílias com nota igual ou acima deste valor recebem a classe <b>Operacional</b> (maior estoque de segurança). Padrão: 70.</p><p>Subir o valor = menos famílias operacionais (menos estoque). Baixar = mais famílias protegidas.</p>'],
+  'par:lim_funcional': ['Nota mínima para Funcional', '<p>Entre este valor e o limite operacional a família é <b>Funcional</b>; abaixo dele é <b>Administrativo</b>. Padrão: 45.</p>'],
+  'par:piso_essencial': ['Essencial é sempre Operacional (S/N)', '<p><b>S</b>: toda família com Essencialidade 5 fica Operacional, mesmo que as demais notas puxem a média para baixo. Segue o documento: o risco à missão é o eixo da criticidade. <b>N</b>: vale só a nota.</p>'],
+  'par:reforco_variabilidade': ['Reforço por variabilidade', '<p>Quando a família tem Variabilidade 4 ou 5 e o item <b>não</b> tem desvio padrão informado, a margem de segurança é aumentada nesta proporção. 0,5 = +50%. Use 0 para desligar.</p>'],
+  'par:tolerancia_divergencia': ['Tolerância de divergência', '<p>Se o consumo histórico informado diferir do esperado (quantidade × taxa) mais do que este percentual, a justificativa mostra um alerta. 0,3 = 30%. Serve para detectar pedido inflado ou taxa errada.</p>'],
+  'par:faixas_prazo': ['Faixas de prazo', '<p>Quatro números em dias, separados por ponto e vírgula, que convertem o prazo de reposição na nota 1 a 5 do critério "Duração da reposição". Padrão <b>30;60;120;240</b>: até 30 dias = 1; até 60 = 2; até 120 = 3; até 240 = 4; acima = 5.</p>'],
+  'par:z': ['Nível de serviço (z)', '<p>Usado quando o item tem <b>desvio padrão</b> do consumo: define a chance de não faltar durante o prazo de reposição.</p>' +
+    ESCALA([['1,28', '90% de chance de não faltar'], ['1,65', '95%'], ['2,05', '98%'], ['2,33', '99%']]) + '<p>Quanto maior, mais estoque de segurança. Padrão: Operacional 2,05; Funcional 1,65; Administrativo 1,28.</p>'],
+  'par:margem_meses': ['Margem de segurança (meses)', '<p>Usada quando o item <b>não</b> tem desvio padrão: quantos meses de consumo ficam guardados além do consumo durante o prazo. 1 = um mês extra; 0,5 = quinze dias.</p><p>Padrão: Operacional 1; Funcional 0,5; Administrativo 0,25.</p>'],
+  'par:horizonte_meses': ['Horizonte de cobertura da compra (meses)', '<p>Quantos meses de consumo cada compra deve cobrir. Define o <b>estoque máximo</b> = mínimo + consumo × horizonte, e a quantidade sugerida para comprar.</p><p>Use 12 quando a compra é anual (pregão ou ata anual). Use menos para itens com validade curta ou pouco espaço de guarda.</p>'],
+  'par:fator_reserva': ['Fator da reserva técnica', '<p>Multiplicador da reserva técnica de <b>bens permanentes</b>: reserva = parque × taxa de indisponibilidade × prazo × fator. 1,5 = 50% a mais de reserva; 0,5 = metade. Padrão: Operacional 1,5; Funcional 1; Administrativo 0,5.</p>'],
+
+  /* processos de compra */
+  'proc:geral': ['Processos de compra', '<p>Cada linha é um <b>processo de compra que já aconteceu</b> (ex.: o pregão de material de limpeza de 2025). Com as datas de cada etapa, o sistema calcula quanto tempo a compra realmente levou.</p>' +
+    '<p><b>Para que serve:</b> o prazo médio desses processos substitui o prazo padrão (estimado) da família ou do item. Com 2 ou mais processos, o sistema também mede a incerteza do prazo.</p><p><b>De onde tirar as datas:</b> do processo no SEI e do SIAD (pedido, autuação, homologação, nota de empenho e termo de recebimento).</p>' +
+    '<p><b>Como incluir:</b> clique em "+ Novo processo", preencha o número, a família (ou o código do item) e as datas que tiver. Não precisa ter todas as datas: o total só é calculado quando houver a demanda e a entrega.</p><p>As linhas EXEMPLO são fictícias; use "remover" para apagá-las.</p>'],
+  'proc:numero': ['Nº do processo', '<p>Identificação do processo, para conferência. Ex.: número do SEI ou do pregão. Não entra no cálculo.</p>'],
+  'proc:item': ['Código do item', '<p>Código SIAD do material, quando o processo foi de <b>um item específico</b>. O prazo vale só para ele.</p><p>Deixe vazio se o processo comprou vários itens da mesma família; nesse caso preencha a Família.</p>'],
+  'proc:familia': ['Família', '<p>ID da família de criticidade (ex.: <b>C43</b> para limpeza e higiene, <b>C13</b> para pneus). O prazo médio passa a valer para <b>todos</b> os itens da família que não tenham prazo próprio.</p><p>Os IDs estão em Configurações → Famílias e notas.</p>'],
+  'proc:demanda': ['Data da demanda', '<p>Quando a necessidade foi formalizada: pedido, memorando, DFD (documento de formalização da demanda). É o início da contagem.</p>'],
+  'proc:abertura': ['Data de abertura do processo', '<p>Autuação do processo de compra (abertura no SEI, início do ETP/termo de referência). Da demanda até aqui = <b>fase interna</b>.</p>'],
+  'proc:homologacao': ['Data da homologação', '<p>Homologação do resultado da licitação (ou da adesão à ata, ou da dispensa). Da abertura até aqui = <b>licitação</b>.</p>'],
+  'proc:empenho': ['Data do empenho', '<p>Emissão da nota de empenho. Da homologação até aqui = <b>contratação</b>.</p>'],
+  'proc:entrega': ['Data de entrega', '<p>Recebimento do material no almoxarifado. Do empenho até aqui = <b>entrega do fornecedor</b>. Da demanda até aqui = <b>total</b>, o prazo usado no cálculo.</p>'],
+  'proc:fases': ['Dias por fase (calculados)', '<p>O sistema calcula sozinho os dias entre cada data: fase interna, licitação, contratação, entrega e o total. Não é preciso digitar.</p>'],
+
+  /* campos do item (Preencher dados) */
+  'item:base': ['Base de consumo', '<p>Pelo que a taxa é multiplicada: <b>Por policial</b>, <b>Por viatura</b>, <b>Por fração</b> ou <b>Histórico</b>. Vem da família (cinza); troque se este item for diferente.</p>'],
+  'item:qtd': ['Qtd. que usa', '<p>Quantos policiais, viaturas ou frações <b>realmente usam este material</b>. Em cinza vem o total da base.</p><p><b>Exemplo:</b> um pneu 265/65 R17 só serve a 40 das 780 viaturas: informe 40. Assim o consumo é 40 × taxa, e não 780 × taxa (o que faria comprar a mais). Para contar, veja Configurações → Frota por modelo.</p>'],
+  'item:taxa': ['Taxa por mês', '<p>Quanto <b>cada</b> policial, viatura ou fração consome por mês, na unidade do material. Ex.: 0,5 pacote de papel toalha por policial por mês; 0,1 pneu por viatura por mês (um jogo a cada 40 meses).</p><p>Consumo mensal = Qtd. que usa × taxa.</p>'],
+  'item:hist': ['Histórico por mês', '<p>Consumo médio mensal observado (total). Use quando não houver uma taxa por policial/viatura, ou para comparar: se a base não for "Histórico", o sistema usa a taxa e só compara com o histórico.</p>'],
+  'item:transito': ['Em trânsito', '<p>Quantidade já comprada ou empenhada que ainda não chegou. Soma ao saldo para decidir se precisa comprar.</p>'],
+  'item:ata': ['Ata vigente e prazo da ata', '<p>Marque <b>Sim</b> se há ata de registro de preços vigente para este material e informe o prazo de entrega da ata, em dias. Com ata, o prazo de reposição é só a entrega (não há licitação), o que reduz bastante o estoque necessário.</p>'],
+  'item:fases': ['Prazo do processo (dias)', '<p>Dias de cada fase da compra: <b>fase interna</b> (demanda até abertura), <b>licitação</b> (até homologação), <b>contratação</b> (até empenho), <b>entrega</b> (até o almoxarifado) e <b>distribuição</b> (até a ponta).</p><p>Em cinza vem o padrão da família. Digite o valor real de qualquer fase e ele passa a valer; apague para voltar ao padrão. Se houver processos registrados, o histórico substitui o padrão.</p>']
+};
+function ic(k) { return AJUDA[k] ? ' <span class="q" data-ajuda="' + k + '" title="O que é isto?">?</span>' : ''; }
+function abrirAjuda(k) { var a = AJUDA[k]; if (!a) return; $('qTitulo').textContent = a[0]; $('qCorpo').innerHTML = a[1]; $('fundoQ').classList.add('on'); }
+document.addEventListener('click', function (e) { var el = e.target.closest('[data-ajuda]'); if (el) { e.stopPropagation(); abrirAjuda(el.dataset.ajuda); } }, true);
+var NOME_PAR = { peso_ESS: 'Peso · Essencialidade', peso_SEG: 'Peso · Risco à segurança', peso_SUB: 'Peso · Substituição', peso_CTL: 'Peso · Controle', peso_VAR: 'Peso · Variabilidade', peso_TR: 'Peso · Duração da reposição', peso_TRV: 'Peso · Incerteza da reposição',
+  lim_operacional: 'Nota mínima para Operacional', lim_funcional: 'Nota mínima para Funcional', piso_essencial: 'Essencial é sempre Operacional', reforco_variabilidade: 'Reforço por variabilidade', tolerancia_divergencia: 'Tolerância de divergência', faixas_prazo: 'Faixas de prazo (dias)' };
+function chavePar(k) {
+  if (/^peso_/.test(k)) return 'par:peso';
+  var m = k.match(/\.(z|margem_meses|horizonte_meses|fator_reserva)$/); if (m) return 'par:' + m[1];
+  return 'par:' + k;
+}
+function nomePar(k) {
+  if (NOME_PAR[k]) return NOME_PAR[k];
+  var m = k.match(/^(\w+)\.(z|margem_meses|horizonte_meses|fator_reserva)$/);
+  return m ? m[1] + ' · ' + { z: 'Nível de serviço (z)', margem_meses: 'Margem de segurança (meses)', horizonte_meses: 'Horizonte da compra (meses)', fator_reserva: 'Fator da reserva técnica' }[m[2]] : k;
+}
+function comoPreencher(html) { return '<details class="como" open><summary>Como preencher</summary><div>' + html + '</div></details>'; }
+
 /* ---------- aba Configurações ---------- */
 var NOTA = ['', 1, 2, 3, 4, 5];
 function tabelaHtml(texto, aba, t, cols) {
-  return '<p class="dica">' + texto + '</p><div class="wrap"><table><thead><tr>' + cols.map(function (c) { return '<th' + (c.n ? ' class="n"' : '') + '>' + esc(c.t) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-    t.linhas.map(function (r) { return '<tr>' + cols.map(function (c) { var x = r.v[c.i]; if (c.edit) return '<td>' + campo(aba, r, c.i, x, { lista: c.lista }) + '</td>'; if (c.fmt) return '<td>' + c.fmt(x, r.v) + '</td>'; return '<td class="' + (c.n ? 'n' : '') + (c.mut ? ' sub' : '') + '">' + (c.n ? fmt(x) : esc(x)) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+  return (texto ? '<p class="dica">' + texto + '</p>' : '') + '<div class="wrap"><table><thead><tr>' + cols.map(function (c) { return '<th' + (c.n ? ' class="n"' : '') + '>' + esc(c.t) + (c.a ? ic(c.a) : '') + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    t.linhas.map(function (r) { return '<tr>' + cols.map(function (c) { var x = r.v[c.i]; if (c.edit) return '<td>' + campo(aba, r, c.i, x, { lista: c.lista, tipo: c.tipo }) + '</td>'; if (c.fmt) return '<td>' + c.fmt(x, r.v, r) + '</td>'; return '<td class="' + (c.n ? 'n' : '') + (c.mut ? ' sub' : '') + '">' + (c.n ? fmt(x) : esc(x)) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
 }
 var SUBS = [['efetivo', 'Efetivo'], ['frota', 'Frota por modelo'], ['familias', 'Famílias e notas'], ['pesos', 'Pesos e parâmetros'], ['processos', 'Processos de compra']];
 function renderConfig() {
   var sub = estadoPag.cfg || 'efetivo', h = titulo('Configurações', 'dados que alimentam o cálculo') +
     '<div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px">' + SUBS.map(function (x) { return '<button class="bt' + (sub === x[0] ? ' pri' : '') + '" data-sub="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
-  if (sub === 'efetivo') h += tabelaHtml('Viaturas e frações vêm do CPELOG. O <b>efetivo (nº de policiais)</b> multiplica a taxa dos itens consumidos "por policial". Alterar aqui não muda nada no CPELOG.', 'UNIDADES', D.unidades, [
-    { i: 0, t: 'UEOp' }, { i: 2, t: 'Policiais (efetivo)', edit: true }, { i: 3, t: 'Viaturas', edit: true }, { i: 4, t: 'Frações', edit: true }, { i: 5, t: 'Considerar', edit: true, lista: [{ v: 'S', t: 'Sim' }, { v: 'N', t: 'Não' }] }]);
-  if (sub === 'frota') h += tabelaHtml('Viaturas do BIMG agrupadas por marca/modelo (somente leitura, vem do CPELOG). Use para preencher a <b>Qtd. que usa</b> de pneus, filtros e peças: por exemplo, se um pneu só serve às L200 Triton, informe o número delas em vez da frota inteira.', 'FROTA', D.frota || { linhas: [] }, [
-    { i: 0, t: 'Marca / modelo' }, { i: 3, t: 'Tipo', mut: true }, { i: 1, t: 'Viaturas', n: true }, { i: 2, t: 'Em uso', n: true }]);
-  if (sub === 'familias') h += tabelaHtml('Notas de 1 (baixo) a 5 (alto) por critério. A nota final (0-100) e a classe usam os pesos. Prazo padrão = dias da demanda até a entrega, sem a distribuição.', 'FAMILIAS', D.familias, [
+  if (sub === 'efetivo') h += comoPreencher('<ol><li>Em <b>Policiais (efetivo)</b>, digite o número de policiais de cada UEOp.</li><li>Viaturas e frações vêm do CPELOG; corrija só se souber que estão diferentes.</li><li>Em <b>Considerar</b>, marque "Não" para UEOps que não devem entrar na conta (ou que repetem o mesmo efetivo de outra linha, para não contar duas vezes).</li><li>Clique em <b>Salvar e recalcular</b>.</li></ol><p class="sub">Os totais servem de padrão (cinza) para a "Qtd. que usa" dos itens. Alterar aqui não muda nada no CPELOG.</p>') +
+    tabelaHtml('', 'UNIDADES', D.unidades, [{ i: 0, t: 'UEOp' }, { i: 2, t: 'Policiais (efetivo)', edit: true }, { i: 3, t: 'Viaturas', edit: true }, { i: 4, t: 'Frações', edit: true }, { i: 5, t: 'Considerar', edit: true, lista: [{ v: 'S', t: 'Sim' }, { v: 'N', t: 'Não' }] }]);
+  if (sub === 'frota') h += comoPreencher('<p>Lista só para consulta, montada a partir do BIMG: quantas viaturas há de cada marca/modelo. Use para descobrir a <b>Qtd. que usa</b> de pneus, filtros e peças. Ex.: se um pneu só serve às L200 Triton, some as L200 da lista e informe esse número no item (Painel → Preencher dados).</p>') +
+    tabelaHtml('', 'FROTA', D.frota || { linhas: [] }, [{ i: 0, t: 'Marca / modelo' }, { i: 3, t: 'Tipo', mut: true }, { i: 1, t: 'Viaturas', n: true }, { i: 2, t: 'Em uso', n: true }]);
+  if (sub === 'familias') h += comoPreencher('<p>Cada família recebe uma nota de <b>1 (baixo) a 5 (alto)</b> em cada critério. As notas já vêm sugeridas; revise as que não refletem a realidade da sua unidade. Clique no <span class="q">?</span> de cada coluna para ver o que significa cada nota, com exemplos.</p>' +
+      '<ol><li>Comece pela <b>Essencialidade</b> e pelo <b>Risco à segurança</b>: são os critérios de maior peso.</li><li>Duração e incerteza da reposição são calculadas sozinhas quando há prazo ou processos; a nota aqui é só reserva.</li><li>Ajuste o <b>Prazo padrão</b> se a sua seção de compras costuma levar mais ou menos tempo.</li><li>Clique em <b>Salvar e recalcular</b>: a Nota e a Classe são atualizadas na hora.</li></ol>') +
+    tabelaHtml('', 'FAMILIAS', D.familias, [
     { i: 0, t: 'ID' }, { i: 1, t: 'Família', fmt: function (x, v) { return '<div class="nome">' + esc(x) + '</div><div class="sub">' + esc(v[3]) + '</div>'; } }, { i: 2, t: 'Tipo', mut: true },
-    { i: 4, t: 'Essencialidade', edit: true, lista: NOTA }, { i: 5, t: 'Risco à segurança', edit: true, lista: NOTA }, { i: 6, t: 'Substituição', edit: true, lista: NOTA },
-    { i: 7, t: 'Controle', edit: true, lista: NOTA }, { i: 8, t: 'Variabilidade', edit: true, lista: NOTA }, { i: 9, t: 'Duração reposição', edit: true, lista: NOTA },
-    { i: 10, t: 'Incerteza reposição', edit: true, lista: NOTA }, { i: 11, t: 'Prazo padrão (dias)', edit: true }, { i: 12, t: 'Base padrão', edit: true, lista: [{ v: '', t: '—' }].concat(BASES) },
-    { i: 13, t: 'Indisp. anual (perm.)', edit: true }, { i: 14, t: 'Nota', n: true }, { i: 15, t: 'Classe', fmt: function (x) { return chipClasse(x); } }]);
-  if (sub === 'pesos') h += tabelaHtml('Pesos de 0 a 10 para cada critério, limites de nota das classes e parâmetros do cálculo.', 'PARAMETROS', D.parametros, [{ i: 0, t: 'Parâmetro', mut: true }, { i: 1, t: 'Valor', edit: true }, { i: 2, t: 'O que é' }]);
-  if (sub === 'processos') h += tabelaHtml('Com as datas de processos reais, o prazo médio da família substitui o padrão do sistema. Para incluir processos, use a planilha de dados (aba PROCESSOS). As linhas EXEMPLO são fictícias.', 'PROCESSOS', D.processos, [
-    { i: 0, t: 'Processo' }, { i: 1, t: 'Código do item', edit: true }, { i: 2, t: 'Família', edit: true }, { i: 3, t: 'Demanda', edit: true }, { i: 4, t: 'Abertura', edit: true }, { i: 5, t: 'Homologação', edit: true },
-    { i: 6, t: 'Empenho', edit: true }, { i: 7, t: 'Entrega', edit: true }, { i: 8, t: 'Fase interna', n: true }, { i: 9, t: 'Licitação', n: true }, { i: 10, t: 'Contratação', n: true }, { i: 11, t: 'Entrega', n: true }, { i: 12, t: 'Total (dias)', n: true }]);
+    { i: 4, t: 'Essencialidade', a: 'crit:ESS', edit: true, lista: NOTA }, { i: 5, t: 'Risco à segurança', a: 'crit:SEG', edit: true, lista: NOTA }, { i: 6, t: 'Substituição', a: 'crit:SUB', edit: true, lista: NOTA },
+    { i: 7, t: 'Controle', a: 'crit:CTL', edit: true, lista: NOTA }, { i: 8, t: 'Variabilidade', a: 'crit:VAR', edit: true, lista: NOTA }, { i: 9, t: 'Duração reposição', a: 'crit:TR', edit: true, lista: NOTA },
+    { i: 10, t: 'Incerteza reposição', a: 'crit:TRV', edit: true, lista: NOTA }, { i: 11, t: 'Prazo padrão (dias)', a: 'fam:prazo', edit: true }, { i: 12, t: 'Base padrão', a: 'fam:base', edit: true, lista: [{ v: '', t: '—' }].concat(BASES) },
+    { i: 13, t: 'Indisp. anual (perm.)', a: 'fam:indisp', edit: true }, { i: 14, t: 'Nota', a: 'fam:nota', n: true }, { i: 15, t: 'Classe', fmt: function (x) { return chipClasse(x); } }]);
+  if (sub === 'pesos') h += comoPreencher('<p>Aqui fica a <b>política de cálculo</b>. Os valores já vêm com um padrão razoável; altere com cuidado e confira o efeito nas classes (aba Famílias e notas).</p>' +
+      '<ul><li><b>Pesos (0 a 10):</b> quanto cada critério conta na nota. O que importa é a proporção entre eles.</li><li><b>Notas mínimas:</b> definem onde começa cada classe (Operacional, Funcional, Administrativo).</li><li><b>Parâmetros por classe</b> (nível de serviço, margem, horizonte, fator de reserva): quanto estoque cada classe guarda.</li></ul><p>Clique no <span class="q">?</span> de cada linha para ver o significado, o valor recomendado e como preencher. Números decimais podem ser digitados com vírgula (ex.: 0,5).</p>') +
+    tabelaHtml('', 'PARAMETROS', D.parametros, [{ i: 0, t: 'Parâmetro', fmt: function (x) { return '<span class="nome">' + esc(nomePar(x)) + '</span>' + ic(chavePar(x)) + '<div class="sub">' + esc(x) + '</div>'; } }, { i: 1, t: 'Valor', edit: true }, { i: 2, t: 'Resumo', mut: true }]);
+  if (sub === 'processos') h += comoPreencher(AJUDA['proc:geral'][1] + '<div style="margin-top:10px"><button class="bt pri" id="btNovoProc">+ Novo processo</button></div>') +
+    tabelaHtml('', 'PROCESSOS', D.processos, [
+    { i: 0, t: 'Processo', a: 'proc:numero' }, { i: 1, t: 'Código do item', a: 'proc:item', edit: true }, { i: 2, t: 'Família', a: 'proc:familia', edit: true },
+    { i: 3, t: 'Demanda', a: 'proc:demanda', edit: true, tipo: 'date' }, { i: 4, t: 'Abertura', a: 'proc:abertura', edit: true, tipo: 'date' }, { i: 5, t: 'Homologação', a: 'proc:homologacao', edit: true, tipo: 'date' },
+    { i: 6, t: 'Empenho', a: 'proc:empenho', edit: true, tipo: 'date' }, { i: 7, t: 'Entrega', a: 'proc:entrega', edit: true, tipo: 'date' },
+    { i: 8, t: 'Fase interna', a: 'proc:fases', n: true }, { i: 9, t: 'Licitação', n: true }, { i: 10, t: 'Contratação', n: true }, { i: 11, t: 'Entrega', n: true }, { i: 12, t: 'Total (dias)', n: true },
+    { i: 0, t: '', fmt: function (x, v, r) { return '<button class="bt" data-remover="' + r.l + '" style="font-size:12px;padding:4px 8px">remover</button>'; } }]);
   $('pagina').innerHTML = h;
   $('pagina').querySelectorAll('[data-sub]').forEach(function (bt) { bt.onclick = function () { estadoPag.cfg = bt.dataset.sub; renderConfig(); }; });
+  $('pagina').querySelectorAll('[data-remover]').forEach(function (bt) { bt.onclick = function () { if (confirm('Remover este processo?')) chama('removerProcesso', [Number(bt.dataset.remover)], receber, 'Removendo e recalculando…'); }; });
+  if ($('btNovoProc')) $('btNovoProc').onclick = function () {
+    $('pFam').innerHTML = '<option value="">— escolha —</option>' + Object.keys(D.fam).sort().map(function (id) { return '<option value="' + esc(id) + '">' + esc(id + ' · ' + D.fam[id].nome) + '</option>'; }).join('');
+    ['pNum', 'pItem', 'pD1', 'pD2', 'pD3', 'pD4', 'pD5'].forEach(function (id) { $(id).value = ''; });
+    $('fundoProc').classList.add('on');
+  };
 }
+$('qFechar').onclick = function () { $('fundoQ').classList.remove('on'); };
+$('pFechar').onclick = $('pCancelar').onclick = function () { $('fundoProc').classList.remove('on'); };
+$('pSalvar').onclick = function () {
+  if (!$('pFam').value && !$('pItem').value.trim()) { alert('Informe a família ou o código do item.'); return; }
+  var p = { numero: $('pNum').value, familia: $('pFam').value, item: $('pItem').value.trim(), demanda: $('pD1').value, abertura: $('pD2').value, homologacao: $('pD3').value, empenho: $('pD4').value, entrega: $('pD5').value };
+  $('fundoProc').classList.remove('on');
+  chama('adicionarProcesso', [p], receber, 'Incluindo o processo e recalculando…');
+};
 
 function render() {
   if (!D) return;
