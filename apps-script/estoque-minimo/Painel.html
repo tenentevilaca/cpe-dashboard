@@ -104,6 +104,12 @@
   .marca { position:fixed; inset:0; pointer-events:none; z-index:35; background-repeat:repeat; opacity:.9; }
   .q { display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px; border-radius:50%; background:var(--dourado); color:#fff; font-size:11px; font-weight:800; cursor:pointer; vertical-align:middle; text-transform:none; letter-spacing:0; }
   .q:hover { background:var(--preto); }
+  .aj-bloco { margin:0 0 14px; } .aj-bloco p { margin:4px 0; max-width:none; } .aj-bloco ul, .aj-bloco ol { margin:4px 0 0 18px; padding:0; }
+  .aj-rot { font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.6px; color:var(--ouro-txt); margin-bottom:2px; }
+  .aj-pergunta { background:#fff; border:1px solid var(--bd); border-radius:8px; padding:10px 12px; font-style:italic; }
+  .aj-exemplo { background:var(--soft); border-radius:8px; padding:10px 12px; }
+  .aj-auto { background:var(--grnbg); border-radius:8px; padding:10px 12px; } .aj-auto .aj-rot { color:var(--grn); }
+  .aj-duvida { border-left:4px solid var(--dourado); padding:4px 12px; }
   .esc { width:auto; margin:8px 0; } .esc td { padding:5px 10px; border-bottom:1px solid var(--bd); vertical-align:top; } .esc td.n { width:40px; text-align:center; }
   details.como { background:var(--card); border:1px solid var(--bd); border-left:4px solid var(--dourado); border-radius:8px; padding:10px 14px; margin-bottom:14px; }
   details.como summary { font-weight:800; color:var(--ouro-txt); cursor:pointer; text-transform:uppercase; font-size:13px; letter-spacing:.4px; }
@@ -584,70 +590,236 @@ function renderTabelaMat() {
 
 /* ---------- ajuda contextual: "?" ao lado de cada campo ---------- */
 var ESCALA = function (l) { return '<table class="esc"><tbody>' + l.map(function (x) { return '<tr><td class="n"><b>' + x[0] + '</b></td><td>' + x[1] + '</td></tr>'; }).join('') + '</tbody></table>'; };
+/** Monta uma explicação sempre no mesmo formato. */
+function J(titulo, o) {
+  var h = '';
+  if (o.oque) h += '<div class="aj-bloco"><div class="aj-rot">O que é</div><p>' + o.oque + '</p></div>';
+  if (o.pergunta) h += '<div class="aj-bloco aj-pergunta"><div class="aj-rot">Pergunte-se</div><p>' + o.pergunta + '</p></div>';
+  if (o.efeito) h += '<div class="aj-bloco"><div class="aj-rot">O que o número muda no estoque</div><p>' + o.efeito + '</p></div>';
+  if (o.escala) h += '<div class="aj-bloco"><div class="aj-rot">' + (o.rotEscala || 'Como escolher') + '</div>' + ESCALA(o.escala) + '</div>';
+  if (o.como) h += '<div class="aj-bloco"><div class="aj-rot">Como preencher</div>' + o.como + '</div>';
+  if (o.exemplo) h += '<div class="aj-bloco aj-exemplo"><div class="aj-rot">Exemplo</div>' + o.exemplo + '</div>';
+  if (o.auto) h += '<div class="aj-bloco aj-auto"><div class="aj-rot">O sistema calcula sozinho</div><p>' + o.auto + '</p></div>';
+  if (o.duvida) h += '<div class="aj-bloco aj-duvida"><div class="aj-rot">Na dúvida</div><p>' + o.duvida + '</p></div>';
+  return [titulo, h];
+}
+var NOTA_EFEITO = 'Nota <b>alta</b> = a família fica mais crítica e o sistema guarda <b>mais estoque de segurança</b>. Nota <b>baixa</b> = menos estoque guardado (mais economia, mais risco de faltar).';
 var AJUDA = {
-  /* critérios das famílias (notas 1 a 5) */
-  'crit:ESS': ['Essencialidade para o policiamento', '<p>O quanto a falta deste material prejudica a <b>missão principal da PM: o policiamento</b>. É o critério mais importante da nota.</p>' +
-    ESCALA([[1, 'Não afeta o serviço (conforto administrativo). Ex.: material educativo.'], [2, 'Afeta só rotinas administrativas. Ex.: expediente, copa.'], [3, 'Afeta o funcionamento da unidade, que dá suporte ao policiamento. Ex.: impressão, manutenção predial.'], [4, 'Degrada o policiamento: o serviço continua, com perda ou improviso. Ex.: lanternas, equipamento de cinto.'], [5, 'Sem ele não há policiamento ou a missão fica em risco. Ex.: munição, pneus, combustível, coletes.']]) +
-    '<p>Com o parâmetro "piso_essencial = S", toda família com nota 5 aqui vira <b>Operacional</b>, mesmo que as outras notas sejam baixas.</p>'],
-  'crit:SEG': ['Risco à segurança na falta', '<p>Se faltar, alguém (policial ou cidadão) fica exposto a risco?</p>' +
-    ESCALA([[1, 'Nenhum risco.'], [2, 'Risco remoto ou indireto.'], [3, 'Risco moderado: exige cuidado ou improviso seguro.'], [4, 'Risco relevante em situações comuns do serviço.'], [5, 'Risco imediato à vida ou à integridade. Ex.: colete balístico, colete salva-vidas, sinalização de bloqueio, torniquete.']])],
-  'crit:SUB': ['Dificuldade de substituição', '<p>Existe outro material que faça o mesmo papel, sem perda, se este faltar?</p>' +
-    ESCALA([[1, 'Há substituto equivalente e fácil de conseguir.'], [2, 'Há substituto com pequena perda.'], [3, 'Há substituto, mas com perda de qualidade ou custo maior.'], [4, 'Substituto raro ou demorado.'], [5, 'Não há substituto: é específico (calibre, modelo de viatura, medida de pneu, peça de um motor).']])],
-  'crit:CTL': ['Controle institucional', '<p>O quanto o material exige controle (cautela, registro, guarda), por norma ou por risco de desvio.</p>' +
-    ESCALA([[1, 'Uso livre.'], [2, 'Controle simples de saída.'], [3, 'Exige registro individual ou cautela.'], [4, 'Controle rigoroso, guarda especial.'], [5, 'Material controlado: armamento, munição, explosivos, medicamentos controlados.']])],
-  'crit:VAR': ['Variabilidade da demanda', '<p>O consumo é estável ou dá picos? Picos exigem mais estoque de segurança.</p>' +
-    ESCALA([[1, 'Praticamente igual todo mês.'], [2, 'Pequenas oscilações.'], [3, 'Oscila ou é sazonal, mas previsível (ex.: uniformes de frio no inverno).'], [4, 'Picos frequentes ligados a operações e eventos.'], [5, 'Picos imprevisíveis e grandes (ex.: combate a incêndio na seca, distúrbios civis).']]) +
-    '<p><b>Automático:</b> se o item tiver "Histórico/mês" e "Desvio" preenchidos, o sistema calcula esta nota sozinho a partir da oscilação real.</p>'],
-  'crit:TR': ['Duração da reposição', '<p>Quanto tempo leva para o material chegar, da demanda até a ponta. Quanto mais demorado, mais estoque é preciso para atravessar o prazo.</p>' +
-    ESCALA([[1, 'Até 30 dias.'], [2, 'Até 60 dias.'], [3, 'Até 120 dias.'], [4, 'Até 240 dias.'], [5, 'Mais de 240 dias.']]) +
-    '<p><b>Automático:</b> quando o item tem prazo (padrão, informado, histórico ou ata), o sistema usa essas faixas (parâmetro "faixas_prazo") e ignora a nota digitada aqui. A nota digitada vale só como reserva.</p>'],
-  'crit:TRV': ['Incerteza da reposição', '<p>O prazo costuma ser cumprido ou atrasa? Incerteza pede mais margem.</p>' +
-    ESCALA([[1, 'Prazo sempre cumprido.'], [2, 'Atrasos raros.'], [3, 'Atrasos ocasionais.'], [4, 'Atrasos frequentes.'], [5, 'Muito incerto: fornecedor único, licitação deserta ou fracassada, entrega parcelada que atrasa.']]) +
-    '<p><b>Automático:</b> com 2 ou mais processos de compra registrados para o item ou a família, o sistema calcula esta nota pela variação real dos prazos.</p>'],
-  'fam:prazo': ['Prazo padrão (dias)', '<p>Tempo típico, em dias, <b>da demanda até a entrega no almoxarifado</b>, sem a distribuição até a ponta. Inclui fase interna, licitação, contratação e entrega do fornecedor.</p>' +
-    '<p>É usado para todo item da família que ainda não tenha prazo informado nem histórico de processos. O sistema divide esse número entre as fases: 20% fase interna, 45% licitação, 10% contratação e 25% entrega (os valores em cinza no item).</p><p><b>Como preencher:</b> use o tempo médio que a sua seção de compras leva para esse tipo de material. Ex.: 180 dias para material de limpeza comprado por pregão anual.</p>'],
-  'fam:base': ['Base de consumo padrão', '<p>Pelo que o consumo dos itens da família é multiplicado: <b>Por policial</b> (efetivo), <b>Por viatura</b>, <b>Por fração</b> (quartéis/sedes) ou <b>Histórico</b> (você informa o consumo mensal total). Cada item usa uma base só; nunca soma policial, viatura e fração.</p><p>Pode ser trocada item a item em Painel → Preencher dados.</p>'],
-  'fam:indisp': ['Taxa de indisponibilidade anual (permanentes)', '<p>Para bens permanentes: que fração do parque fica indisponível por ano (quebra, manutenção longa, extravio, baixa).</p><p><b>Como preencher:</b> em decimal. 0,10 = 10% ao ano. Ex.: viaturas 0,20; rádios 0,10; mobiliário 0,02. Use o histórico de manutenção e baixas quando houver.</p><p>Entra na reserva técnica: parque × taxa × prazo de reposição × fator da classe.</p>'],
-  'fam:nota': ['Nota e classe', '<p>Calculadas automaticamente: média das notas ponderada pelos pesos (aba Pesos e parâmetros), de 0 a 100. A nota define a classe: <b>Operacional</b> (proteção máxima), <b>Funcional</b> (moderada) ou <b>Administrativo</b> (mínima). A classe define a margem de segurança e o nível de serviço.</p>'],
+  /* ===== critérios das famílias (notas de 1 a 5) ===== */
+  'crit:ESS': J('Essencialidade para o policiamento', {
+    oque: 'É o quanto este tipo de material é necessário para a PM <b>fazer policiamento na rua</b>. É o critério mais importante.',
+    pergunta: '"Se este material acabar hoje, a viatura deixa de sair, o policial deixa de atender ocorrência ou o serviço continua normalmente?"',
+    efeito: NOTA_EFEITO + ' Nota 5 aqui coloca a família automaticamente na classe Operacional (a mais protegida).',
+    escala: [[1, '<b>Não faz falta ao serviço.</b> Ex.: material educativo, cerimonial.'], [2, '<b>Atrapalha só o administrativo.</b> Ex.: caneta, clipe, copo descartável.'], [3, '<b>Atrapalha o funcionamento do quartel</b>, mas o policiamento segue. Ex.: toner, lâmpada, material de limpeza.'], [4, '<b>O policiamento continua, mas pior</b> (improviso, menos eficiência). Ex.: lanterna, algema, capa de chuva.'], [5, '<b>Sem ele não há policiamento ou há risco à missão.</b> Ex.: munição, pneu, combustível, colete balístico.']],
+    duvida: 'Pense no pior dia: se faltar, o turno sai para a rua? Se não sai, é 5. Se sai sem problema, é 1 ou 2.'
+  }),
+  'crit:SEG': J('Risco à segurança na falta', {
+    oque: 'É o quanto a falta deste material <b>coloca alguém em perigo</b> (o policial ou o cidadão).',
+    pergunta: '"Se faltar, alguém pode se machucar ou morrer?"',
+    efeito: NOTA_EFEITO,
+    escala: [[1, '<b>Nenhum perigo.</b> Ex.: papel, pasta.'], [2, '<b>Perigo muito remoto.</b> Ex.: material de copa.'], [3, '<b>Perigo moderado</b>, contornável com cuidado. Ex.: EPI de limpeza, ferramenta.'], [4, '<b>Perigo real em situações comuns do serviço.</b> Ex.: lanterna tática, pneu gasto.'], [5, '<b>Perigo imediato à vida.</b> Ex.: colete balístico, colete salva-vidas, cone e sinalização em rodovia, torniquete.']],
+    duvida: 'Se você responderia "sim, alguém pode se ferir" sem pensar muito, use 4 ou 5.'
+  }),
+  'crit:SUB': J('Dificuldade de substituição', {
+    oque: 'É o quanto é difícil <b>trocar este material por outro</b> quando ele acaba.',
+    pergunta: '"Se acabar, dá para usar outra coisa no lugar, sem prejuízo?"',
+    efeito: NOTA_EFEITO + ' Material sem substituto precisa de mais estoque, porque não há plano B.',
+    escala: [[1, '<b>Troca fácil</b> por outro igual. Ex.: caneta de outra marca.'], [2, '<b>Troca com pequena perda.</b> Ex.: papel de gramatura diferente.'], [3, '<b>Troca possível, mas pior ou mais cara.</b> Ex.: produto de limpeza diferente.'], [4, '<b>Substituto raro ou demorado.</b> Ex.: bateria de rádio de outro modelo.'], [5, '<b>Não existe substituto</b>: é específico. Ex.: munição de um calibre, pneu de uma medida, peça de um motor.']],
+    duvida: 'Se o material tem medida, calibre ou modelo específico, use 4 ou 5.'
+  }),
+  'crit:CTL': J('Controle institucional', {
+    oque: 'É o quanto a norma exige <b>controle rigoroso</b> deste material (guarda especial, cautela, registro), por risco de desvio ou mau uso.',
+    pergunta: '"Este material precisa ficar trancado, cautelado ou com registro de quem retirou?"',
+    efeito: NOTA_EFEITO + ' Este critério tem peso pequeno: serve mais para destacar o material controlado.',
+    escala: [[1, '<b>Uso livre</b>, sem registro. Ex.: material de limpeza.'], [2, '<b>Controle simples</b> de saída. Ex.: expediente.'], [3, '<b>Registro individual ou cautela.</b> Ex.: rádio, lanterna.'], [4, '<b>Guarda especial.</b> Ex.: espargidor, granada de efeito moral.'], [5, '<b>Material controlado por lei.</b> Ex.: armamento, munição, explosivos, medicamento controlado.']],
+    duvida: 'Se precisa de cautela, use 3. Se é controlado pelo Exército ou pela Anvisa, use 5.'
+  }),
+  'crit:VAR': J('Variabilidade do consumo', {
+    oque: 'É o quanto o consumo <b>muda de um mês para outro</b>. Consumo que dá picos precisa de mais folga no estoque.',
+    pergunta: '"Gastamos sempre mais ou menos a mesma quantidade todo mês, ou tem meses em que o consumo dispara?"',
+    efeito: NOTA_EFEITO + ' Notas 4 e 5 aumentam a folga em 50% (parâmetro "Reforço por variabilidade").',
+    escala: [[1, '<b>Igual todo mês.</b> Ex.: papel higiênico.'], [2, '<b>Varia pouco.</b> Ex.: expediente.'], [3, '<b>Varia, mas é previsível</b> (época do ano). Ex.: capote de frio no inverno.'], [4, '<b>Picos frequentes</b> por operações e eventos. Ex.: cones e sinalização em feriados.'], [5, '<b>Picos grandes e imprevisíveis.</b> Ex.: abafador de incêndio na seca, material de controle de distúrbios.']],
+    auto: 'Quando um item tem "Histórico/mês" e "Desvio" preenchidos, o sistema mede a oscilação real e usa essa nota no lugar da que estiver aqui.',
+    duvida: 'Use 2 para consumo de rotina e 4 para material ligado a operações.'
+  }),
+  'crit:TR': J('Demora para repor', {
+    oque: 'É o <b>tempo que a compra leva</b>, do pedido até o material chegar. Quanto mais demora, mais estoque é preciso para não faltar enquanto se espera.',
+    efeito: NOTA_EFEITO,
+    escala: [[1, 'Chega em <b>até 30 dias</b>.'], [2, 'Até <b>60 dias</b>.'], [3, 'Até <b>4 meses</b> (120 dias).'], [4, 'Até <b>8 meses</b> (240 dias).'], [5, '<b>Mais de 8 meses.</b>']],
+    auto: 'Na prática você <b>não precisa mexer aqui</b>: o sistema converte o prazo de cada item (padrão, informado, histórico ou ata) nessa nota. O número desta coluna só é usado se o item não tiver prazo nenhum.',
+    duvida: 'Deixe como está e informe os prazos reais nos itens ou em Processos de compra.'
+  }),
+  'crit:TRV': J('Incerteza do prazo', {
+    oque: 'É o quanto o prazo da compra <b>costuma atrasar ou variar</b>. Se você não pode confiar na data de entrega, precisa de mais folga.',
+    pergunta: '"Quando compramos este material, ele chega na data prevista ou é comum atrasar, dar licitação deserta ou entrega parcial?"',
+    efeito: NOTA_EFEITO,
+    escala: [[1, '<b>Sempre chega no prazo.</b>'], [2, 'Atrasa <b>raramente</b>.'], [3, 'Atrasa <b>às vezes</b>.'], [4, 'Atrasa <b>com frequência</b>.'], [5, '<b>Muito incerto</b>: fornecedor único, licitação deserta ou fracassada, entregas parceladas que atrasam.']],
+    auto: 'Com 2 ou mais processos de compra registrados (Configurações → Processos de compra), o sistema mede a variação real dos prazos e usa essa nota.',
+    duvida: 'Use 3. Se a família já teve licitação deserta ou fracassada, use 4 ou 5.'
+  }),
+  'fam:prazo': J('Prazo padrão (dias)', {
+    oque: 'É <b>quantos dias a compra costuma levar</b>, do pedido até o material entrar no almoxarifado. Vale para todos os itens da família que ainda não têm prazo próprio.',
+    efeito: 'Prazo <b>maior</b> = o estoque mínimo sobe (é preciso material para mais dias de espera) e a compra precisa começar mais cedo. Prazo <b>menor</b> = menos estoque.',
+    como: '<p>Conte o tempo total: preparar o pedido + licitação + contratação/empenho + entrega do fornecedor. Não inclua o envio do almoxarifado para as frações (isso é a "distribuição", contada à parte).</p>',
+    exemplo: '<p>Pregão de material de limpeza: 1 mês para preparar o pedido, 3 meses de licitação, 15 dias para empenhar, 1 mês e meio para entregar = cerca de <b>180 dias</b>.</p><p>O sistema divide esse total em fases (20% preparação, 45% licitação, 10% contratação, 25% entrega). São os números em cinza nos itens.</p>',
+    duvida: 'Use o tempo da última compra desse tipo de material. Se não souber, deixe o valor sugerido.'
+  }),
+  'fam:base': J('Base de consumo padrão', {
+    oque: 'Diz <b>o que faz o material ser consumido</b>: os policiais, as viaturas ou os quartéis (frações).',
+    pergunta: '"Este material é gasto por pessoa, por carro ou por prédio?"',
+    escala: [['Por policial', 'Gasto por pessoa. Ex.: papel higiênico, uniforme, colete.'], ['Por viatura', 'Gasto por veículo. Ex.: pneu, filtro, óleo, combustível.'], ['Por fração', 'Gasto por quartel ou sede. Ex.: lâmpada, torneira, tinta.'], ['Histórico', 'Não há uma relação clara; você informa quanto se gasta por mês. Ex.: munição, medicamento.']],
+    rotEscala: 'Opções',
+    efeito: 'O consumo mensal é <b>quantidade da base × taxa</b>. Cada material usa uma base só: pneu nunca é calculado pelo efetivo, nem papel higiênico pelas viaturas.',
+    duvida: 'Escolha a base que mais explica o gasto. Cada item pode ter uma base diferente da família (Painel → Preencher dados).'
+  }),
+  'fam:indisp': J('Taxa de quebra e perda por ano (só bens permanentes)', {
+    oque: 'Para bens permanentes (rádios, viaturas, armas): de cada 100 bens, <b>quantos ficam fora de uso por ano</b> (quebra, manutenção longa, extravio, baixa).',
+    efeito: 'Taxa <b>maior</b> = o sistema pede <b>mais bens de reserva</b> guardados no almoxarifado para repor os que quebram. Taxa menor = reserva menor.',
+    como: '<p>Digite em decimal: <b>0,10</b> significa 10 de cada 100 por ano; <b>0,02</b> significa 2 de cada 100.</p>',
+    exemplo: '<p>Há 200 rádios. Por ano, uns 20 vão para conserto demorado ou são extraviados. Taxa = 20 ÷ 200 = <b>0,10</b>.</p><p>Valores comuns: viaturas 0,20 · rádios 0,10 · computadores 0,10 · mobiliário 0,02.</p>',
+    duvida: 'Use o número de bens que foram para manutenção ou baixa no último ano dividido pelo total.'
+  }),
+  'fam:nota': J('Nota e classe (calculadas)', {
+    oque: 'A <b>nota (0 a 100)</b> é a média das notas dos critérios, considerando os pesos. A <b>classe</b> vem da nota e define quanto estoque de segurança a família recebe.',
+    escala: [['Operacional', 'Nota 70 ou mais (ou Essencialidade 5). <b>Proteção máxima</b>: mais estoque guardado.'], ['Funcional', 'Nota de 45 a 69. Proteção moderada.'], ['Administrativo', 'Nota abaixo de 45. <b>Proteção mínima</b>: estoque enxuto.']],
+    rotEscala: 'Classes',
+    como: '<p>Você não digita aqui. Mude as notas dos critérios (ou os pesos) e clique em Salvar e recalcular: a nota e a classe se atualizam.</p>'
+  }),
 
-  /* parâmetros */
-  'par:peso': ['Peso de um critério (0 a 10)', '<p>Diz o quanto cada critério conta na nota de criticidade. <b>0</b> = o critério é ignorado; <b>10</b> = máxima importância. O que importa é a proporção entre os pesos: com Essencialidade 10 e Controle 3, a essencialidade pesa mais que o triplo.</p>' +
-    '<p><b>Conta:</b> nota = soma(peso × nota do critério) ÷ soma dos pesos × 20. Notas todas 5 dão 100; todas 1 dão 20.</p><p><b>Recomendação:</b> manter Essencialidade e Risco à segurança como os maiores pesos (a missão vem primeiro) e Controle como o menor. Ao mudar um peso, clique em Salvar e veja na aba Famílias como as classes mudaram.</p>'],
-  'par:lim_operacional': ['Nota mínima para Operacional', '<p>Famílias com nota igual ou acima deste valor recebem a classe <b>Operacional</b> (maior estoque de segurança). Padrão: 70.</p><p>Subir o valor = menos famílias operacionais (menos estoque). Baixar = mais famílias protegidas.</p>'],
-  'par:lim_funcional': ['Nota mínima para Funcional', '<p>Entre este valor e o limite operacional a família é <b>Funcional</b>; abaixo dele é <b>Administrativo</b>. Padrão: 45.</p>'],
-  'par:piso_essencial': ['Essencial é sempre Operacional (S/N)', '<p><b>S</b>: toda família com Essencialidade 5 fica Operacional, mesmo que as demais notas puxem a média para baixo. Segue o documento: o risco à missão é o eixo da criticidade. <b>N</b>: vale só a nota.</p>'],
-  'par:reforco_variabilidade': ['Reforço por variabilidade', '<p>Quando a família tem Variabilidade 4 ou 5 e o item <b>não</b> tem desvio padrão informado, a margem de segurança é aumentada nesta proporção. 0,5 = +50%. Use 0 para desligar.</p>'],
-  'par:tolerancia_divergencia': ['Tolerância de divergência', '<p>Se o consumo histórico informado diferir do esperado (quantidade × taxa) mais do que este percentual, a justificativa mostra um alerta. 0,3 = 30%. Serve para detectar pedido inflado ou taxa errada.</p>'],
-  'par:faixas_prazo': ['Faixas de prazo', '<p>Quatro números em dias, separados por ponto e vírgula, que convertem o prazo de reposição na nota 1 a 5 do critério "Duração da reposição". Padrão <b>30;60;120;240</b>: até 30 dias = 1; até 60 = 2; até 120 = 3; até 240 = 4; acima = 5.</p>'],
-  'par:z': ['Nível de serviço (z)', '<p>Usado quando o item tem <b>desvio padrão</b> do consumo: define a chance de não faltar durante o prazo de reposição.</p>' +
-    ESCALA([['1,28', '90% de chance de não faltar'], ['1,65', '95%'], ['2,05', '98%'], ['2,33', '99%']]) + '<p>Quanto maior, mais estoque de segurança. Padrão: Operacional 2,05; Funcional 1,65; Administrativo 1,28.</p>'],
-  'par:margem_meses': ['Margem de segurança (meses)', '<p>Usada quando o item <b>não</b> tem desvio padrão: quantos meses de consumo ficam guardados além do consumo durante o prazo. 1 = um mês extra; 0,5 = quinze dias.</p><p>Padrão: Operacional 1; Funcional 0,5; Administrativo 0,25.</p>'],
-  'par:horizonte_meses': ['Horizonte de cobertura da compra (meses)', '<p>Quantos meses de consumo cada compra deve cobrir. Define o <b>estoque máximo</b> = mínimo + consumo × horizonte, e a quantidade sugerida para comprar.</p><p>Use 12 quando a compra é anual (pregão ou ata anual). Use menos para itens com validade curta ou pouco espaço de guarda.</p>'],
-  'par:fator_reserva': ['Fator da reserva técnica', '<p>Multiplicador da reserva técnica de <b>bens permanentes</b>: reserva = parque × taxa de indisponibilidade × prazo × fator. 1,5 = 50% a mais de reserva; 0,5 = metade. Padrão: Operacional 1,5; Funcional 1; Administrativo 0,5.</p>'],
+  /* ===== parâmetros ===== */
+  'par:peso': J('Peso de um critério (0 a 10)', {
+    oque: 'É <b>quanto cada critério vale</b> na nota da família, como numa prova em que algumas questões valem mais pontos que outras.',
+    pergunta: '"Para decidir quanto estoque guardar, este critério é mais ou menos importante que os outros?"',
+    efeito: 'Peso <b>alto</b> = esse critério manda mais na classe da família. Peso <b>0</b> = o critério é ignorado. O que importa é a <b>proporção</b> entre os pesos, não o número em si.',
+    escala: [['0', 'Não conta.'], ['1 a 3', 'Conta pouco.'], ['4 a 6', 'Importância média.'], ['7 a 8', 'Muito importante.'], ['9 a 10', 'O mais importante.']],
+    rotEscala: 'Escala do peso',
+    exemplo: '<p>Uma família de material controlado mas pouco usado no policiamento: Essencialidade <b>2</b> e Controle <b>5</b>. Considerando só esses dois critérios, para simplificar:</p><ul><li>Pesos Essencialidade <b>10</b> e Controle <b>3</b>: nota = (10×2 + 3×5) ÷ (10+3) × 20 = <b>54</b> → Funcional.</li><li>Pesos Essencialidade <b>5</b> e Controle <b>5</b>: nota = (5×2 + 5×5) ÷ (5+5) × 20 = <b>70</b> → Operacional.</li></ul><p>Ou seja: dar ao controle o mesmo peso da essencialidade fez a família subir de classe e passar a guardar mais estoque.</p>',
+    duvida: 'Mantenha os valores sugeridos: Essencialidade 10, Segurança 8, Demora para repor 6, Substituição 5, Variabilidade e Incerteza 4, Controle 3. A missão vem primeiro.'
+  }),
+  'par:lim_operacional': J('Nota mínima para a classe Operacional', {
+    oque: 'É a <b>nota de corte</b>: famílias com nota igual ou maior que este número entram na classe Operacional, a que guarda mais estoque.',
+    efeito: '<b>Subir</b> o número = menos famílias ficam Operacionais (menos estoque, mais economia). <b>Baixar</b> = mais famílias protegidas (mais estoque).',
+    exemplo: '<p>Com 70, uma família de nota 72 é Operacional. Se mudar para 75, ela passa a Funcional e guarda menos estoque de segurança.</p>',
+    duvida: 'Use 70.'
+  }),
+  'par:lim_funcional': J('Nota mínima para a classe Funcional', {
+    oque: 'É a nota de corte entre Funcional e Administrativo. Entre este número e o limite Operacional, a família é Funcional; abaixo dele, Administrativo (estoque enxuto).',
+    efeito: '<b>Subir</b> = mais famílias ficam Administrativas (menos estoque). <b>Baixar</b> = mais famílias Funcionais.',
+    duvida: 'Use 45.'
+  }),
+  'par:piso_essencial': J('Material essencial é sempre Operacional', {
+    oque: 'Uma regra de segurança: se a família tem <b>Essencialidade 5</b> (sem ela não há policiamento), ela fica Operacional <b>mesmo que a média dê menos</b>.',
+    escala: [['S', '<b>Sim</b>: a regra vale. Munição, pneus e combustível nunca ficam com pouco estoque.'], ['N', '<b>Não</b>: vale só a média das notas.']],
+    rotEscala: 'Opções',
+    duvida: 'Deixe <b>S</b>. É o que o documento recomenda: o risco à missão é o critério que manda.'
+  }),
+  'par:reforco_variabilidade': J('Reforço para consumo com picos', {
+    oque: 'Folga extra para famílias com Variabilidade 4 ou 5 (consumo que dá picos), quando o item não tem o desvio do consumo informado.',
+    como: '<p>Digite em decimal: <b>0,5</b> = 50% a mais de folga; <b>0</b> = desliga.</p>',
+    exemplo: '<p>Item Operacional com folga normal de 1 mês de consumo. Com reforço 0,5, a folga passa a 1,5 mês.</p>',
+    duvida: 'Use 0,5.'
+  }),
+  'par:tolerancia_divergencia': J('Alerta de consumo fora do esperado', {
+    oque: 'Quando o item tem a taxa e também o consumo histórico, o sistema compara os dois. Se a diferença passar deste percentual, aparece um <b>alerta na justificativa</b> do item.',
+    como: '<p>Digite em decimal: <b>0,3</b> = 30%.</p>',
+    exemplo: '<p>300 policiais × 0,5 rolo = 150 rolos esperados por mês. O histórico mostra 220. A diferença é de 47%, acima de 30%: aparece o alerta. Pode ser pedido inflado, desperdício ou taxa errada.</p>',
+    duvida: 'Use 0,3. Não muda o cálculo: só avisa.'
+  }),
+  'par:faixas_prazo': J('Faixas de prazo (dias)', {
+    oque: 'São os limites que transformam o prazo da compra, em dias, na nota de 1 a 5 do critério "Demora para repor".',
+    como: '<p>Quatro números separados por ponto e vírgula. Padrão <b>30;60;120;240</b>:</p>',
+    escala: [[1, 'até 30 dias'], [2, 'até 60 dias'], [3, 'até 120 dias'], [4, 'até 240 dias'], [5, 'acima de 240 dias']],
+    rotEscala: 'O que o padrão significa',
+    duvida: 'Mantenha 30;60;120;240.'
+  }),
+  'par:z': J('Segurança contra falta (nível de serviço)', {
+    oque: 'Diz <b>quanto risco de faltar você aceita</b> enquanto a compra não chega. Só é usado nos itens que têm o "Desvio" do consumo preenchido.',
+    pergunta: '"Em 100 compras, em quantas eu aceito que o material falte antes da entrega?"',
+    efeito: 'Número <b>maior</b> = menos chance de faltar, mas <b>mais estoque</b> parado.',
+    escala: [['1,28', 'Falta em cerca de 10 de cada 100 vezes (90% de segurança).'], ['1,65', 'Falta em 5 de cada 100 (95%).'], ['2,05', 'Falta em 2 de cada 100 (98%).'], ['2,33', 'Falta em 1 de cada 100 (99%).']],
+    rotEscala: 'Valores possíveis',
+    duvida: 'Operacional 2,05 · Funcional 1,65 · Administrativo 1,28.'
+  }),
+  'par:margem_meses': J('Folga de estoque (em meses de consumo)', {
+    oque: 'É um <b>colchão de segurança</b>: quantos meses de consumo ficam guardados além do que será gasto enquanto a compra não chega. Usado nos itens <b>sem</b> o desvio do consumo.',
+    efeito: '<b>Maior</b> = mais estoque guardado, menos risco de faltar. <b>Menor</b> = estoque mais enxuto.',
+    exemplo: '<p>Item que consome 100 por mês, com compra que demora 3 meses:</p><ul><li>Folga 1 mês: estoque mínimo = 100 × 3 + 100 × 1 = <b>400</b>.</li><li>Folga 0,5 mês: 100 × 3 + 100 × 0,5 = <b>350</b>.</li></ul><p>Quando o saldo chegar ao estoque mínimo, é hora de iniciar a compra.</p>',
+    duvida: 'Operacional 1 · Funcional 0,5 · Administrativo 0,25.'
+  }),
+  'par:horizonte_meses': J('Quantos meses cada compra deve cobrir', {
+    oque: 'Quando for comprar, <b>para quantos meses de consumo</b> comprar de uma vez. Define o estoque máximo e a quantidade sugerida de compra.',
+    efeito: '<b>Maior</b> = compras maiores e menos frequentes (mais estoque parado). <b>Menor</b> = compras menores e mais vezes por ano.',
+    exemplo: '<p>Item que consome 100 por mês, com estoque mínimo de 400. Com horizonte de 12 meses, o máximo é 400 + 100 × 12 = <b>1.600</b>. Se o saldo está em 400, o sistema sugere comprar 1.200.</p>',
+    duvida: 'Use <b>12</b> quando a compra é anual (pregão ou ata anual). Use 6 para material com validade curta ou pouco espaço de guarda.'
+  }),
+  'par:fator_reserva': J('Multiplicador da reserva (bens permanentes)', {
+    oque: 'Para bens permanentes, aumenta ou diminui o número de <b>bens de reserva</b> que o sistema pede para manter no almoxarifado.',
+    efeito: '1,5 = 50% a mais de reserva · 1 = reserva normal · 0,5 = metade.',
+    exemplo: '<p>200 rádios, 10% quebram por ano, compra demora 1 ano: reserva básica = 200 × 0,10 × 1 = 20 rádios. Com fator 1,5 (Operacional), a reserva é <b>30 rádios</b>.</p>',
+    duvida: 'Operacional 1,5 · Funcional 1 · Administrativo 0,5.'
+  }),
 
-  /* processos de compra */
-  'proc:geral': ['Processos de compra', '<p>Cada linha é um <b>processo de compra que já aconteceu</b> (ex.: o pregão de material de limpeza de 2025). Com as datas de cada etapa, o sistema calcula quanto tempo a compra realmente levou.</p>' +
-    '<p><b>Para que serve:</b> o prazo médio desses processos substitui o prazo padrão (estimado) da família ou do item. Com 2 ou mais processos, o sistema também mede a incerteza do prazo.</p><p><b>De onde tirar as datas:</b> do processo no SEI e do SIAD (pedido, autuação, homologação, nota de empenho e termo de recebimento).</p>' +
-    '<p><b>Como incluir:</b> clique em "+ Novo processo", preencha o número, a família (ou o código do item) e as datas que tiver. Não precisa ter todas as datas: o total só é calculado quando houver a demanda e a entrega.</p><p>As linhas EXEMPLO são fictícias; use "remover" para apagá-las.</p>'],
-  'proc:numero': ['Nº do processo', '<p>Identificação do processo, para conferência. Ex.: número do SEI ou do pregão. Não entra no cálculo.</p>'],
-  'proc:item': ['Código do item', '<p>Código SIAD do material, quando o processo foi de <b>um item específico</b>. O prazo vale só para ele.</p><p>Deixe vazio se o processo comprou vários itens da mesma família; nesse caso preencha a Família.</p>'],
-  'proc:familia': ['Família', '<p>ID da família de criticidade (ex.: <b>C43</b> para limpeza e higiene, <b>C13</b> para pneus). O prazo médio passa a valer para <b>todos</b> os itens da família que não tenham prazo próprio.</p><p>Os IDs estão em Configurações → Famílias e notas.</p>'],
-  'proc:demanda': ['Data da demanda', '<p>Quando a necessidade foi formalizada: pedido, memorando, DFD (documento de formalização da demanda). É o início da contagem.</p>'],
-  'proc:abertura': ['Data de abertura do processo', '<p>Autuação do processo de compra (abertura no SEI, início do ETP/termo de referência). Da demanda até aqui = <b>fase interna</b>.</p>'],
-  'proc:homologacao': ['Data da homologação', '<p>Homologação do resultado da licitação (ou da adesão à ata, ou da dispensa). Da abertura até aqui = <b>licitação</b>.</p>'],
-  'proc:empenho': ['Data do empenho', '<p>Emissão da nota de empenho. Da homologação até aqui = <b>contratação</b>.</p>'],
-  'proc:entrega': ['Data de entrega', '<p>Recebimento do material no almoxarifado. Do empenho até aqui = <b>entrega do fornecedor</b>. Da demanda até aqui = <b>total</b>, o prazo usado no cálculo.</p>'],
-  'proc:fases': ['Dias por fase (calculados)', '<p>O sistema calcula sozinho os dias entre cada data: fase interna, licitação, contratação, entrega e o total. Não é preciso digitar.</p>'],
+  /* ===== processos de compra ===== */
+  'proc:geral': J('Processos de compra', {
+    oque: 'Cada linha é uma <b>compra que já aconteceu</b> (por exemplo, o pregão de material de limpeza de 2025). Com as datas de cada etapa, o sistema descobre <b>quanto tempo a compra realmente levou</b>.',
+    efeito: 'Esse tempo real substitui o prazo estimado (os números em cinza) de todos os itens da família. Com prazo real, o estoque mínimo e a data para iniciar a compra ficam corretos.',
+    como: '<ol><li>Clique em <b>+ Novo processo</b>.</li><li>Escreva o número do processo (ex.: o número do SEI).</li><li>Escolha a <b>família</b> do material comprado (ou o código do item, se foi um item só).</li><li>Preencha as datas que tiver, olhando o processo no SEI: pedido, autuação, homologação, empenho e recebimento.</li><li>Clique em <b>Incluir e recalcular</b>. O sistema calcula os dias de cada fase sozinho.</li></ol>',
+    exemplo: '<p>Pregão de limpeza: pedido em 10/01, processo aberto em 01/02, homologado em 02/05, empenho em 20/05, entregue em 01/07. O sistema calcula: 22 dias de preparação, 90 de licitação, 18 de contratação, 42 de entrega = <b>172 dias no total</b>.</p>',
+    duvida: 'Não precisa ter todas as datas. O total só é calculado quando houver pelo menos o pedido e a entrega. As linhas EXEMPLO são fictícias: use "remover" para apagá-las.'
+  }),
+  'proc:numero': J('Nº do processo', { oque: 'Só para identificar a compra (número do SEI ou do pregão). Não entra na conta.' }),
+  'proc:item': J('Código do item', {
+    oque: 'Código SIAD do material, quando a compra foi de <b>um item só</b>. Aí o prazo vale só para esse item.',
+    duvida: 'Se a compra teve vários materiais da mesma família, deixe vazio e preencha a Família.'
+  }),
+  'proc:familia': J('Família', {
+    oque: 'O código da família do material comprado (ex.: <b>C43</b> limpeza e higiene, <b>C13</b> pneus). O prazo desta compra passa a valer para <b>todos</b> os itens da família.',
+    como: '<p>Os códigos estão em Configurações → Famílias e notas.</p>'
+  }),
+  'proc:demanda': J('Data do pedido (demanda)', { oque: 'O dia em que a necessidade foi <b>formalizada</b>: o pedido, o memorando ou o DFD (documento de formalização da demanda). É o início da contagem.' }),
+  'proc:abertura': J('Data de abertura do processo', { oque: 'O dia em que o processo de compra foi <b>aberto (autuado)</b> no SEI. Do pedido até aqui é a <b>preparação</b> (fase interna).' }),
+  'proc:homologacao': J('Data da homologação', { oque: 'O dia em que o <b>resultado da licitação foi homologado</b> (ou em que se aderiu à ata, ou se fez a dispensa). Da abertura até aqui é a <b>licitação</b>.' }),
+  'proc:empenho': J('Data do empenho', { oque: 'O dia da <b>nota de empenho</b>. Da homologação até aqui é a <b>contratação</b>.' }),
+  'proc:entrega': J('Data de entrega', { oque: 'O dia em que o material foi <b>recebido no almoxarifado</b>. Do empenho até aqui é a <b>entrega do fornecedor</b>. Do pedido até aqui é o <b>total</b>, o prazo usado no cálculo.' }),
+  'proc:fases': J('Dias de cada fase', { oque: 'Calculados pelo sistema: os dias entre uma data e outra (preparação, licitação, contratação, entrega e total). Você não precisa digitar.' }),
 
-  /* campos do item (Preencher dados) */
-  'item:base': ['Base de consumo', '<p>Pelo que a taxa é multiplicada: <b>Por policial</b>, <b>Por viatura</b>, <b>Por fração</b> ou <b>Histórico</b>. Vem da família (cinza); troque se este item for diferente.</p>'],
-  'item:qtd': ['Qtd. que usa', '<p>Quantos policiais, viaturas ou frações <b>realmente usam este material</b>. Em cinza vem o total da base.</p><p><b>Exemplo:</b> um pneu 265/65 R17 só serve a 40 das 780 viaturas: informe 40. Assim o consumo é 40 × taxa, e não 780 × taxa (o que faria comprar a mais). Para contar, veja Configurações → Frota por modelo.</p>'],
-  'item:taxa': ['Taxa por mês', '<p>Quanto <b>cada</b> policial, viatura ou fração consome por mês, na unidade do material. Ex.: 0,5 pacote de papel toalha por policial por mês; 0,1 pneu por viatura por mês (um jogo a cada 40 meses).</p><p>Consumo mensal = Qtd. que usa × taxa.</p>'],
-  'item:hist': ['Histórico por mês', '<p>Consumo médio mensal observado (total). Use quando não houver uma taxa por policial/viatura, ou para comparar: se a base não for "Histórico", o sistema usa a taxa e só compara com o histórico.</p>'],
-  'item:transito': ['Em trânsito', '<p>Quantidade já comprada ou empenhada que ainda não chegou. Soma ao saldo para decidir se precisa comprar.</p>'],
-  'item:ata': ['Ata vigente e prazo da ata', '<p>Marque <b>Sim</b> se há ata de registro de preços vigente para este material e informe o prazo de entrega da ata, em dias. Com ata, o prazo de reposição é só a entrega (não há licitação), o que reduz bastante o estoque necessário.</p>'],
-  'item:fases': ['Prazo do processo (dias)', '<p>Dias de cada fase da compra: <b>fase interna</b> (demanda até abertura), <b>licitação</b> (até homologação), <b>contratação</b> (até empenho), <b>entrega</b> (até o almoxarifado) e <b>distribuição</b> (até a ponta).</p><p>Em cinza vem o padrão da família. Digite o valor real de qualquer fase e ele passa a valer; apague para voltar ao padrão. Se houver processos registrados, o histórico substitui o padrão.</p>']
+  /* ===== campos do item (Preencher dados) ===== */
+  'item:base': J('Base de consumo', {
+    oque: 'Diz o que faz este material ser gasto: <b>policiais</b>, <b>viaturas</b>, <b>frações</b> (quartéis) ou <b>Histórico</b> (você informa o total gasto por mês). Vem da família, em cinza; troque só se este item for diferente.',
+    duvida: 'Pergunte-se: "este material é gasto por pessoa, por carro ou por prédio?". Se não tiver resposta clara, use Histórico.'
+  }),
+  'item:qtd': J('Qtd. que usa', {
+    oque: 'Quantos policiais, viaturas ou frações <b>realmente usam este material</b>. Em cinza vem o total (todas as viaturas, todo o efetivo ou todas as frações).',
+    efeito: 'O consumo mensal é <b>Qtd. que usa × Taxa</b>. Deixar o total quando só uma parte usa faz o sistema <b>mandar comprar a mais</b>.',
+    exemplo: '<p>O pneu 265/65 R17 só serve às 40 caminhonetes de um modelo, de um total de 780 viaturas. Taxa 0,1 por mês:</p><ul><li>Com 780 (total): 78 pneus por mês. <b>Errado.</b></li><li>Com 40: <b>4 pneus por mês.</b> Certo.</li></ul><p>Para contar as viaturas de cada modelo, veja Configurações → Frota por modelo.</p>'
+  }),
+  'item:taxa': J('Taxa por mês', {
+    oque: 'Quanto <b>cada um</b> (cada policial, cada viatura ou cada fração) gasta deste material por mês.',
+    como: '<p>Pegue quanto foi gasto num período e divida pelos meses e pela quantidade que usa:</p><p><b>taxa = total gasto ÷ número de meses ÷ quantidade que usa</b></p>',
+    exemplo: '<ul><li>300 policiais gastaram 1.800 rolos de papel toalha em 6 meses: 1.800 ÷ 6 ÷ 300 = <b>1 rolo por policial por mês</b>.</li><li>Cada viatura troca o jogo de 4 pneus a cada 40 meses: 4 ÷ 40 = <b>0,1 pneu por viatura por mês</b>.</li></ul>'
+  }),
+  'item:hist': J('Histórico por mês', {
+    oque: 'O <b>total</b> gasto deste material por mês (a média). Use quando o gasto não depende claramente de policiais, viaturas ou frações (base "Histórico").',
+    como: '<p>Some o que saiu do almoxarifado em 6 ou 12 meses e divida pelo número de meses.</p>',
+    duvida: 'Se você preencher a taxa e também o histórico, o sistema usa a taxa e só compara com o histórico, avisando se estiverem muito diferentes.'
+  }),
+  'item:transito': J('Em trânsito', {
+    oque: 'Quantidade <b>já comprada ou empenhada que ainda não chegou</b>. O sistema soma ao saldo para não mandar comprar de novo o que já está a caminho.'
+  }),
+  'item:ata': J('Ata de registro de preços', {
+    oque: 'Marque <b>Sim</b> se existe uma <b>ata de registro de preços vigente</b> para este material. Com ata não é preciso licitar: basta pedir e o fornecedor entrega.',
+    efeito: 'Com ata, o prazo passa a ser só o <b>prazo de entrega da ata</b> (informe ao lado, em dias). O estoque mínimo cai bastante, porque a espera é muito menor.',
+    exemplo: '<p>Sem ata, um pneu leva 190 dias para chegar. Com ata de entrega em 30 dias, o sistema considera 30 dias + distribuição, e o estoque mínimo fica muito menor.</p>'
+  }),
+  'item:fases': J('Prazo da compra, fase por fase (dias)', {
+    oque: 'Quantos dias cada etapa da compra leva <b>para este item</b>:',
+    escala: [['Fase interna', 'do pedido até a abertura do processo'], ['Licitação', 'da abertura até a homologação'], ['Contratação', 'da homologação até o empenho'], ['Entrega', 'do empenho até chegar no almoxarifado'], ['Distribuição', 'do almoxarifado até a fração que usa']],
+    rotEscala: 'As fases',
+    como: '<p>Os números em <span style="color:var(--pad);font-style:italic">cinza</span> são estimativas da família. Se souber o prazo real de alguma fase, digite por cima: ele fica preto e passa a valer. Apague para voltar ao padrão.</p>',
+    duvida: 'Em vez de preencher item a item, registre as compras passadas em Configurações → Processos de compra: o prazo real passa a valer para a família toda.'
+  })
 };
+
 function ic(k) { return AJUDA[k] ? ' <span class="q" data-ajuda="' + k + '" title="O que é isto?">?</span>' : ''; }
 function abrirAjuda(k) { var a = AJUDA[k]; if (!a) return; $('qTitulo').textContent = a[0]; $('qCorpo').innerHTML = a[1]; $('fundoQ').classList.add('on'); }
 document.addEventListener('click', function (e) { var el = e.target.closest('[data-ajuda]'); if (el) { e.stopPropagation(); abrirAjuda(el.dataset.ajuda); } }, true);
