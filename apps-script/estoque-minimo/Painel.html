@@ -115,6 +115,10 @@
   details.como summary { font-weight:800; color:var(--ouro-txt); cursor:pointer; text-transform:uppercase; font-size:13px; letter-spacing:.4px; }
   details.como div { margin-top:8px; } details.como p { max-width:1000px; font-size:14px; color:var(--tx); margin:6px 0; } details.como ol, details.como ul { margin:6px 0 0 18px; padding:0; } details.como li { margin:3px 0; }
   .form { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; } .form label { display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:700; color:var(--mut); }
+  .intro { background:var(--card); border-left:4px solid var(--dourado); border-radius:8px; padding:10px 14px; }
+  .fluxo { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:10px 0 4px; color:var(--ouro-txt); font-weight:800; }
+  .fluxo span { background:var(--card); border:1px solid var(--bd); border-radius:6px; padding:6px 10px; color:var(--tx); font-weight:600; font-size:13px; }
+  ol.passos { padding-left:20px; } ol.passos .sub { font-size:13.5px; color:var(--tx); line-height:1.5; } ol.passos li { margin:0 0 12px; } ol.passos .bt { padding:3px 10px; font-size:12px; margin-left:6px; }
   .oculto { display:none !important; }
   @media (max-width:900px) { .layout { flex-direction:column; } aside { width:auto; height:auto; position:static; } .barra { left:0; } main, .topo { padding:14px; } .graficos { grid-template-columns:1fr; } .ajuda dl { grid-template-columns:1fr; } }
 </style>
@@ -168,7 +172,34 @@
 <div class="fundo" id="fundoAjuda"><div class="janela">
   <header><h2>Como usar o painel</h2><button class="bt" id="ajFechar">Fechar ✕</button></header>
   <div class="corpo ajuda">
-    <p><b>Para que serve.</b> O painel lê os materiais do CPELOG e calcula, para cada um, quanto estoque mínimo manter, até quando abrir o processo de compra e quanto comprar, considerando que a compra pública depende de licitação (por isso não existe estoque zero). A lógica segue o documento <i>A lógica da distribuição na PMMG</i>: criticidade, pulmão de proteção, tempo real de reposição e distribuição.</p>
+    <div class="intro">
+      <p><b>Para que serve.</b> O painel lê os materiais do CPELOG e responde, para cada um, três perguntas: <b>quanto estoque mínimo manter</b>, <b>até quando abrir o processo de compra</b> e <b>quanto comprar</b>. Como a compra pública depende de licitação e demora meses, não dá para trabalhar com estoque zero: é preciso ter material suficiente para atravessar o tempo da compra, sem acumular por medo de faltar.</p>
+    </div>
+
+    <h3>Metodologia empregada</h3>
+    <p>O sistema segue o documento <i>A lógica da distribuição na PMMG</i> e combina técnicas consagradas de gestão de estoque. Em linguagem simples:</p>
+    <dl>
+      <dt>1. Classificação por criticidade (multicritério)</dt><dd>Os materiais são agrupados em <b>famílias</b> que se comportam igual (a falta tem o mesmo efeito, o consumo e a reposição são parecidos). Cada família recebe notas de 1 a 5 em sete critérios (essencialidade para o policiamento, risco à segurança, substituição, controle, variabilidade, demora e incerteza da reposição). A média ponderada pelos pesos gera uma nota de 0 a 100 e uma <b>classe</b>: Operacional, Funcional ou Administrativo. É o método de classificação <b>VED</b> (vital, essencial, desejável) combinado com a análise de variabilidade <b>XYZ</b>, usado em logística militar e de saúde.</dd>
+      <dt>2. Pulmão de proteção (Teoria das Restrições)</dt><dd>Na PM, o que mais limita o abastecimento é o <b>tempo da compra pública</b>. O estoque funciona como um <b>pulmão</b> que protege o serviço enquanto a compra não chega. A classe define o tamanho do pulmão: grande para o que não pode faltar (munição, pneus, coletes), pequeno para o administrativo (expediente, copa).</dd>
+      <dt>3. Demanda calculada pelo uso real</dt><dd>O consumo de cada material é estimado pelo que o faz ser gasto: <b>quantidade que usa × taxa</b> (por policial, por viatura ou por fração), ou pelo consumo histórico. Cada material usa uma base só. Quando há os dois, o sistema compara e avisa se o histórico estiver fora do esperado (sinal de pedido inflado ou desperdício).</dd>
+      <dt>4. Tempo real de reposição</dt><dd>O prazo usado é o <b>tempo real</b> da compra, da demanda até o material chegar na ponta, medido fase por fase: preparação, licitação, contratação, entrega e distribuição. Se houver <b>ata de registro de preços</b> vigente, vale só o prazo de entrega da ata.</dd>
+      <dt>5. Ponto de pedido e reposição puxada pelo consumo</dt><dd>O <b>estoque mínimo</b> é o consumo durante o prazo da compra mais uma folga de segurança, que depende da classe. Ele é o <b>gatilho</b>: quando o saldo chega nele, é hora de abrir o processo. A compra é <b>puxada pelo consumo real</b>, e não empurrada por previsão ou por oportunidade. O <b>estoque máximo</b> é o teto: o mínimo mais os meses de consumo que cada compra deve cobrir. Isso evita acumular.</dd>
+      <dt>6. Reserva técnica (bens permanentes)</dt><dd>Para rádios, viaturas, armas e outros bens duráveis, não se fala em consumo, e sim em <b>quantos ficam indisponíveis</b> (quebra, manutenção, extravio). O sistema calcula quantos bens de reserva manter estocados para repor esses casos durante o prazo da compra.</dd>
+    </dl>
+    <div class="fluxo"><span>Critérios e pesos</span>›<span>Criticidade e classe</span>›<span>Pulmão de proteção</span>›<span>Consumo × prazo real</span>›<span>Estoque mínimo (gatilho) e máximo (teto)</span>›<span>Data para iniciar a compra e quantidade</span></div>
+
+    <h3>Passo a passo: em que ordem preencher e por quê</h3>
+    <p>A ordem importa: cada etapa usa o que foi preenchido antes. Os botões levam direto à tela certa.</p>
+    <ol class="passos">
+      <li><b>Atualize os dados do CPELOG</b> (botão ⟳ no cabeçalho).<br><span class="sub"><b>Por quê:</b> traz o saldo atual de cada material e o parque dos bens permanentes. É a base de tudo. Faça isso sempre antes de analisar.</span></li>
+      <li><b>Revise os pesos e parâmetros.</b> <button class="bt" data-acao="p:pesos">abrir</button><br><span class="sub"><b>Por quê:</b> definem a política (o quanto cada critério conta e quanto estoque cada classe guarda). Normalmente basta manter os valores sugeridos; só mude se o comando decidir outra política. Mudar depois altera todas as classes.</span></li>
+      <li><b>Revise as notas das famílias.</b> <button class="bt" data-acao="p:familias">abrir</button><br><span class="sub"><b>Por quê:</b> a nota decide se a família é Operacional, Funcional ou Administrativa, e isso define o tamanho do pulmão. Comece pela Essencialidade e pelo Risco à segurança. Confira também o prazo padrão da família.</span></li>
+      <li><b>Informe o efetivo das UEOps.</b> <button class="bt" data-acao="p:unidades">abrir</button><br><span class="sub"><b>Por quê:</b> os itens gastos "por policial" multiplicam a taxa pelo efetivo. Sem efetivo, esses itens ficam sem consumo. Viaturas e frações já vêm do CPELOG.</span></li>
+      <li><b>Registre as compras já feitas</b> (Processos de compra). <button class="bt" data-acao="p:processos">abrir</button><br><span class="sub"><b>Por quê:</b> com as datas de compras passadas, o sistema troca o prazo estimado pelo <b>prazo real</b> de toda a família de uma vez. É mais rápido e mais confiável que digitar fase por fase em cada item.</span></li>
+      <li><b>Informe o consumo dos itens.</b> <button class="bt" data-acao="p:sem">abrir</button><br><span class="sub"><b>Por quê:</b> sem consumo não há estoque mínimo nem data de compra. Para cada item: confira a base, ajuste a <b>Qtd. que usa</b> (só quem realmente usa; para pneus e peças, veja a Frota por modelo) e informe a <b>taxa</b> ou o <b>histórico por mês</b>. Marque a <b>ata</b>, se houver, e o que estiver <b>em trânsito</b>. Comece pelos itens da classe <b>Operacional</b>: são os que não podem faltar.</span></li>
+      <li><b>Salve e leia o resultado.</b> <button class="bt" data-acao="p:geral">abrir o painel</button><br><span class="sub"><b>Por quê:</b> o Painel mostra o que fazer: <b>Iniciar compra agora</b>, o que vence em 30 e 90 dias, a reserva insuficiente e o excesso. Em cada material, o "ver" mostra a conta completa.</span></li>
+      <li><b>Mantenha a rotina.</b><br><span class="sub"><b>Por quê:</b> o modelo só funciona atualizado. Atualize do CPELOG uma vez por mês, registre cada compra nova assim que terminar e revise notas e parâmetros a cada semestre (o documento recomenda revisar os parâmetros periodicamente, com base em evidência).</span></li>
+    </ol>
 
     <h3>1. Cabeçalho</h3>
     <dl>
@@ -211,7 +242,8 @@
     </dl>
     <p>Clique de novo no mesmo item do gráfico para desfazer o filtro.</p>
 
-    <h3>6. Como preencher</h3>
+    <h3>6. Resumo do preenchimento</h3>
+    <p class="sub">A ordem e o motivo de cada etapa estão no <b>Passo a passo</b>, no início desta janela.</p>
     <ol>
       <li><b>Configurações → Efetivo:</b> informe o número de policiais de cada UEOp.</li>
       <li><b>Painel → card "Consumo informado"</b> (abre a tabela em Preencher dados com os itens sem consumo): para cada material de consumo, escolha a <b>base</b> e informe a <b>taxa por mês</b> (ex.: 0,5 pacote por policial por mês) ou o <b>consumo histórico mensal</b>.</li>
@@ -901,7 +933,9 @@ document.addEventListener('click', function (e) {
   var a = el.dataset.acao, i = a.indexOf(':'), tipo = a.slice(0, i), val = a.slice(i + 1);
   if (tipo === 'f') abrir(FILTROS[val].t, FILTROS[val].d, FILTROS[val].f);
   else if (tipo === 'p') {
-    var IR = { itens: ['materiais', { modo: 'preencher' }], sem: ['materiais', { modo: 'preencher', sit: 'sem' }], prazo: ['materiais', { modo: 'preencher', sit: 'prazo' }], unidades: ['config', { sub: 'efetivo' }], processos: ['config', { sub: 'processos' }], materiais: ['materiais', { modo: 'resultado', sit: '' }] }[val] || [val];
+    fechar();
+    if (val === 'geral') { var e0 = epMat(); e0.sit = ''; e0.modo = 'resultado'; e0.pag = 0; }
+    var IR = { geral: ['geral'], pesos: ['config', { sub: 'pesos' }], familias: ['config', { sub: 'familias' }], frota: ['config', { sub: 'frota' }], itens: ['materiais', { modo: 'preencher' }], sem: ['materiais', { modo: 'preencher', sit: 'sem' }], prazo: ['materiais', { modo: 'preencher', sit: 'prazo' }], unidades: ['config', { sub: 'efetivo' }], processos: ['config', { sub: 'processos' }], materiais: ['materiais', { modo: 'resultado', sit: '' }] }[val] || [val];
     ir(IR[0], IR[1]);
   }
   else if (tipo === 'c') { var ep = epMat(); ep.sit = (ep.sit === val && val) ? '' : val; ep.pag = 0; if (pagina !== 'geral') { pagina = 'geral'; render(); } else renderGeral(); $('secTabela').scrollIntoView({ behavior: 'smooth' }); }
