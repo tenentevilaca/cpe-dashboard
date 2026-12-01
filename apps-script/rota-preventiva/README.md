@@ -19,6 +19,7 @@ App web da Rota Preventiva / Policiamento Preditivo do Estado-Maior do CPE / PMR
 | **STV** | Registros com Latitude/Longitude, Data/Hora, Município, Rodovia, KM e Gravidade/Escore. |
 | **BLOQUEIOS** (opcional) | Latitude, Longitude, Tipo (Interdição, Acidente, Obra, Estrangulamento), Rodovia, Descrição. |
 | **IFRV** (opcional) | Furtos e roubos de veículos: Latitude/Longitude (ou Rodovia + KM, posicionados pela malha calibrada), Data, Hora, Município e Natureza (FURTO/ROUBO ou REDS C01155/C01157; recuperações são ignoradas; só a natureza principal conta, não a secundária). |
+| **OPERACOES** (opcional) | Operações realizadas (RAT/POG/BOS, exportação "tb_ocorrencias"; pode manter o nome original): Latitude/Longitude, data/hora, unidade responsável, tipo de relatório, natureza, Minutos e qtd_bpmrv. Alimenta Gestão ▸ Operações e a variável Cobertura das operações; sem aba IFRV, os furtos/roubos (C01155/C01157) vêm daqui. Nomes de militares não são usados (o envio por Gestão ▸ Dados os descarta). |
 | **VOLUME_TRAFEGO** (opcional) | Rodovia, Km inicial, Km final, VMD (volume médio diário); opcionais Ano e Fonte. Fontes gratuitas: DNIT/PNCT, ANTT (pedágios), DER-MG. |
 | **Mapa Frações** (opcional) | Tipo, Código, Nome, para traduzir códigos. |
 
@@ -26,6 +27,14 @@ As colunas são achadas pelo cabeçalho ou pelo conteúdo. RPM e Cia só aceitam
 ("01ª RPM", "03ª Cia PMRv"); valores como "Sim/Não", "#######" e "#N/A" são ignorados.
 
 ## Funcionalidades
+- **Operações × demanda** (Gestão ▸ Operações): esforço em homem-hora (Minutos × qtd_bpmrv) das operações realizadas comparado
+  com os registros da área no mesmo período: % do esforço no lugar certo (até ~1,5 km dos trechos com 50% dos registros), na hora e
+  nos dias certos; gráficos hora a hora e por dia; áreas descobertas (D1…) e esforço acima da demanda (E1…) no mapa; comportamento
+  por unidade (contra a área própria, com % fora da área) e por tipo de operação; CSV; **rota corretiva** (vira plano do gestor).
+  Resultado por fração guardado na aba oculta _CACHE_OPER (só a primeira consulta lê a base inteira).
+- **Variável Cobertura das operações**: trechos com muita demanda e pouca operação ganham até 1,5× de prioridade no cartão (0,8× nos
+  já bem patrulhados; efeito reduzido com poucos registros); o cartão do trecho mostra a situação.
+- **Rodovia e km do REDS**: logradouro_nome/numero_endereco reconhecidos (km só para logradouro de rodovia, 1–1.200; faixa central).
 - **Rota dinâmica**: monitor a cada 15 min (chuva prevista em trechos sensíveis à chuva; alertas na via) propõe troca de parada;
   a gestão aprova em Gestão ▸ Propostas (aviso com selo); o efetivo segue a nova rota ou justifica outro trajeto, acompanhado
   em detalhe, com relatório de desvio (trajeto, paradas, tempo em cada) para a gestão. Aba oculta `_PROPOSTAS`.

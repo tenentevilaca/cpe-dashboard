@@ -159,6 +159,17 @@
     .g-form input,.g-form select,.g-lbl input,.g-lbl textarea,.g-when input,.g-when select,.g-pt input,.g-pt select,.g-search input,.g-dia input{font:inherit;font-size:.8rem;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:#111827;min-width:0}
     .g-lbl{margin:8px 0}.g-lbl textarea{resize:vertical}
     .g-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+    .op-ctl{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.74rem;margin:6px 0}.op-ctl select{font-size:.72rem;max-width:230px}
+    .op-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}.op-kpi{border:1px solid var(--line);border-radius:8px;padding:7px;background:#f8fafc;display:flex;flex-direction:column;gap:2px}
+    .op-kpi b{font-size:1.35rem;line-height:1}.op-kpi span{font-weight:800;font-size:.74rem}.op-kpi small{font-size:.64rem;color:var(--muted)}
+    .op-kpi.ok{border-color:#86efac;background:#f0fdf4}.op-kpi.ok b{color:#15803d}.op-kpi.med{border-color:#fcd34d;background:#fffbeb}.op-kpi.med b{color:#b45309}.op-kpi.bad{border-color:#fca5a5;background:#fef2f2}.op-kpi.bad b{color:#b91c1c}
+    .op-bars{display:flex;align-items:flex-end;gap:2px;height:70px;margin:4px 0 14px;border-bottom:1px solid var(--line)}.op-bars>div{flex:1;height:100%;display:flex;align-items:flex-end;gap:1px;position:relative}
+    .op-bars i{flex:1;display:block;min-height:1px;border-radius:2px 2px 0 0}.op-bars i.d,.lg.d::before{background:#dc2626}.op-bars i.e,.lg.e::before{background:#2563eb}.op-bars span{position:absolute;bottom:-13px;left:0;font-size:.56rem;color:var(--muted)}
+    .lg::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:3px}
+    .op-tb{width:100%;border-collapse:collapse;font-size:.72rem;margin:4px 0}.op-tb th{text-align:left;color:var(--muted);font-size:.66rem;border-bottom:1px solid var(--line);padding:3px}.op-tb td{padding:4px 3px;border-bottom:1px solid #f1f5f9;vertical-align:top}
+    .op-tb tr:not(:first-child){cursor:pointer}.op-tb tr:not(:first-child):hover,.op-tb tr.on{background:#eff6ff}.op-tb .ok{color:#15803d;font-weight:800}.op-tb .med{color:#b45309;font-weight:800}.op-tb .bad,.op-tb b.bad{color:#b91c1c;font-weight:800}
+    .op-pin{display:inline-block;padding:1px 5px;border-radius:9px;font-weight:800;font-size:.68rem;color:#fff;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4);white-space:nowrap}.op-pin.def{background:#dc2626}.op-pin.exc{background:#0369a1}
+    @media(max-width:600px){.op-kpis{grid-template-columns:1fr}}
     .g-nav{display:flex;gap:4px;margin:8px 0}.g-nav button{flex:1;padding:7px 4px;border:1px solid var(--line);background:#f8fafc;border-radius:6px;font-weight:800;font-size:.72rem;color:var(--muted);cursor:pointer}.g-nav button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
     .g-msg{padding:7px 9px;border-radius:6px;background:#fef2f2;color:#991b1b;border:1px solid #fecaca;margin:6px 0;font-size:.74rem}.g-msg.ok{background:#f0fdf4;color:#166534;border-color:#bbf7d0}
     .g-box{padding:8px 10px;border-radius:8px;background:#f1f5f9;margin:6px 0;font-size:.74rem}
@@ -334,6 +345,7 @@
           <label title="Chuva horária do Open-Meteo; só entra na previsão se o efeito for comprovado"><input type="checkbox" id="varClima" checked> Clima (chuva)</label>
           <label title="Volume médio diário por trecho, da aba VOLUME_TRAFEGO"><input type="checkbox" id="varVmd" checked> Volume de tráfego (aba VOLUME_TRAFEGO)</label>
           <label title="Tempo de viagem com o trânsito do momento, medido pelo Google na rota"><input type="checkbox" id="varTransito" checked> Trânsito agora (Google, na rota)</label>
+          <label title="Dá mais prioridade aos trechos com muitos registros e pouca operação realizada (aba de operações RAT/POG)"><input type="checkbox" id="varCobertura" checked> Cobertura das operações (prioriza áreas descobertas)</label>
         </div>
       </div>
       <div class="only-gestor form-group"><label for="selModelo">Modelo preditivo</label>
@@ -1129,8 +1141,11 @@
         RESULT.cells.forEach((c,i) => c.idx = i);
         $('welcome').classList.add('off');
         indicadoresUI();
-        retrain(true);
-        loadAlerts();
+        // operações realizadas: carregadas antes do treino quando entram no cartão (espera no máximo 8 s; depois seguem para o painel da gestão)
+        let seguiu = false;
+        const segue = () => { if (seguiu) return; seguiu = true; loading(false); retrain(true); loadAlerts(); };
+        if (gestorAtivo() || varOn('varCobertura')) { loading(true, 'Cruzando com as operações realizadas na área…'); operCarregar().then(segue, segue); setTimeout(segue, 8000); }
+        else segue();
       }).catch(err => { $('btnGerar').disabled=false; loading(false); alert('Falha ao calcular: '+(err&&err.message||err)); });
     }
     /* ---------- aprendizagem de máquina: treino, escolha do modelo e clima ---------- */
@@ -1329,7 +1344,7 @@
     }
 
     /* ---------- variáveis do modelo (escolhidas pelo gestor; ficam salvas neste navegador) ---------- */
-    const VARS = ['varViz','varCal','varClima','varVmd','varTransito'];
+    const VARS = ['varViz','varCal','varClima','varVmd','varTransito','varCobertura'];
     function varOn(id) { const e = $(id); return !!(e && e.checked && !e.disabled); }
     function saveVars() { try { localStorage.setItem('rpVars', JSON.stringify(Object.fromEntries(VARS.map(id => [id, $(id).checked])))); } catch (e) {} }
     function loadVars() { try { const v = JSON.parse(localStorage.getItem('rpVars') || '{}'); VARS.forEach(id => { if (typeof v[id] === 'boolean') $(id).checked = v[id]; }); } catch (e) {} }
@@ -1475,6 +1490,14 @@
     function inc(o,k,n) { if (k) o[k]=(o[k]||0)+n; }
     function topKeys(o) { return Object.keys(o).sort((a,b)=>o[b]-o[a]); }
     function toTime(s) { const m=String(s).match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? new Date(+m[3],m[2]-1,+m[1]).getTime() : 0; }
+    /** Faixa de km do ponto: 10%–90% dos registros (um km digitado errado não estica a faixa); faixa larga demais vira o km mediano. */
+    function kmFaixa(l) {
+      if (!l || !l.length) return null;
+      l.sort((x,y) => x[0]-y[0]); const tot = l.reduce((s,x) => s+x[1], 0);
+      const q = f => { let acc = 0; for (const x of l) { acc += x[1]; if (acc >= f*tot) return x[0]; } return l[l.length-1][0]; };
+      const lo = q(0.1), hi = q(0.9), med = q(0.5);
+      return hi - lo <= Math.max(3, 2*radius()/1000 + 2) ? [lo, hi] : [med, med];
+    }
     function aggregate(ms) {
       const a={lat:0,lng:0,n:0,s:0,sn:0,r:[0,0,0,0,0],h:null,w:null,rd:{},ci:{},fr:{},sd:{},sf:{},km:null,kmBy:{},ul:'',cells:ms.length,nm:0,dm:null};
       ms.forEach(m => {
@@ -1483,14 +1506,14 @@
         if (m.w) { a.w=a.w||new Array(7).fill(0); m.w.forEach((v,k)=>a.w[k]+=v); }
         inc(a.rd,m.rd,m.n); inc(a.ci,m.ci,m.n); inc(a.fr,m.fr,m.n); inc(a.sd,m.sd,m.n); inc(a.sf,m.sf,m.n);
         if (m.mr === 1) { a.nm += m.n; if (a.dm === null || m.dm < a.dm) a.dm = m.dm; }
-        if (m.km) { const k = m.rd || '?', o = a.kmBy[k]; a.kmBy[k] = o ? [Math.min(o[0],m.km[0]),Math.max(o[1],m.km[1])] : m.km.slice(); }
+        if (m.km) { const k = m.rd || '?'; (a.kmBy[k] = a.kmBy[k] || []).push([m.km[0], m.n], [m.km[1], m.n]); }
         if (m.ul && (!a.ul || toTime(m.ul) > toTime(a.ul))) a.ul=m.ul;
       });
       a.members = ms.map(m => m.idx);
       if (ML.cellPred) { a.mlp = 0; ms.forEach(m => a.mlp += ML.cellPred[m.idx] || 0); }
       a.lat/=a.n; a.lng/=a.n; a.rodovias=topKeys(a.rd);
       // faixa de km só da rodovia principal do ponto
-      a.km = a.kmBy[a.rodovias[0] || '?'] || null; a.cidades=topKeys(a.ci); a.fracoes=topKeys(a.fr); a.sede=topKeys(a.sd)[0]||''; a.fracMalha=topKeys(a.sf)[0]||'';
+      a.km = kmFaixa(a.kmBy[a.rodovias[0] || '?']); a.cidades=topKeys(a.ci); a.fracoes=topKeys(a.fr); a.sede=topKeys(a.sd)[0]||''; a.fracMalha=topKeys(a.sf)[0]||'';
       return a;
     }
     /** Peso de cada registro na predição: recência (w₂₀₂₆) × gravidade, conforme os marcadores. */
@@ -1560,7 +1583,9 @@
       // Com modelo de aprendizagem de máquina, o kernel espalha a previsão de 30 dias de cada trecho;
       // na regra w₂₀₂₆, espalha o peso recente e aplica a tendência.
       // chuva prevista no horário escolhido: trechos onde a chuva comprovadamente aumenta os registros ganham peso
-      const lam = kde(cells, R, ML.cellPred ? (c => (ML.cellPred[c.idx] || 0) * chuvaMult(c.idx)) : (c => cellWeight(c) * chuvaMult(c.idx)));
+      // cobertura das operações: trechos com muita demanda e pouca operação realizada ganham peso (até 1,5×)
+      if (OPER && OPER.dados) { operCobertura(); OPER.x = operCruzar(); }
+      const lam = kde(cells, R, ML.cellPred ? (c => (ML.cellPred[c.idx] || 0) * chuvaMult(c.idx) * cobMult(c)) : (c => cellWeight(c) * chuvaMult(c.idx) * cobMult(c)));
       RESULT.lam = lam;
       PRED = clusterBy(cells, R, cells.map((_,i)=>i).sort((a,b)=>lam[b]-lam[a]));
       PRED.forEach(c => { enrich(c); c.pred = lam[c.seed] * (ML.cellPred ? 1 : c.trend); });
@@ -1770,6 +1795,7 @@
         on('varCal')+' Calendário (feriados, vésperas, férias)'+(ML.when && ML.when.calendario === false ? ' — só dia da semana' : '')+'<br>'+
         on('varClima')+' Clima (chuva)'+(varOn('varClima') ? ' — '+(ML.climaStatus ? esc(ML.climaStatus) : rainSignificant() ? 'efeito comprovado, em uso' : 'efeito não comprovado, fora da previsão') : '')+'<br>'+
         on('varVmd')+' Volume de tráfego'+(vmdTxt?' — '+vmdTxt:'')+'<br>'+
+        on('varCobertura')+' Cobertura das operações'+(varOn('varCobertura') ? ' — '+(!OPER || OPER.carregando ? 'lendo as operações…' : OPER.cob ? 'em uso: trechos com pouca operação ganham até 1,5× de prioridade' : esc(OPER.dados && OPER.dados.motivo || 'sem operações desta área')) : '')+'<br>'+
         on('varTransito')+' Trânsito agora (Google)'+(varOn('varTransito') ? ' — '+(tr ? (tr.ok ? 'índice '+fmt(tr.min/Math.max(1,tr.minLivre),2)+' na rota às '+esc(String(tr.hora).slice(11)) : esc(tr.motivo)) : 'medido quando a rota é traçada')+'. Cada medição fica gravada (aba oculta _HIST_TRANSITO) para formar histórico.' : '')+
         '</div>';
     }
@@ -2143,14 +2169,15 @@
       if (GEST.view === 'senha') return h + msg + '<h4>'+(u.trocarSenha?'Primeiro acesso: troque a senha provisória':'Trocar senha')+'</h4><form class="g-form" onsubmit="gSenha(event)">'+
         '<label>Senha atual<input id="gAtual" type="password" autocomplete="current-password" required></label><label>Nova senha (mín. 6)<input id="gNova" type="password" autocomplete="new-password" minlength="6" required></label>'+
         '<label>Confirmar nova senha<input id="gConf" type="password" autocomplete="new-password" required></label><div class="btn-row"><button class="btn-sm" type="submit">Salvar</button>'+(u.trocarSenha?'':'<button class="btn-sm ghost" type="button" onclick="GEST.view=\'planos\';gRender()">Voltar</button>')+'</div></form>';
-      h += '<div class="g-nav">'+[['planos','Planos'],['editar', GEST.edit ? (GEST.edit.id?'Editando':'Novo plano') : '＋ Novo'],['propostas','Propostas'],['acomp','Acompanhar'],['audit','Auditoria'],['calib','Calibração']].concat(adm?[['dados','Dados'],['gestores','Gestores']]:[]).map(([k,l]) =>
-        '<button type="button" class="'+(GEST.view===k?'on':'')+'" onclick="'+(k==='editar'&&!GEST.edit?'gNovo()':k==='gestores'?'GEST.view=\'gestores\';gLoadGestores()':k==='propostas'?'gPropostas()':k==='acomp'?'gAcomp()':k==='audit'?'gAudit()':k==='calib'?'gCalib()':k==='dados'?'gDados()':'GEST.view=\''+k+'\';gRender()')+'">'+l+(k==='propostas'?' <span class="badge-prop" hidden></span>':'')+'</button>').join('')+'</div>'+msg;
+      h += '<div class="g-nav">'+[['planos','Planos'],['editar', GEST.edit ? (GEST.edit.id?'Editando':'Novo plano') : '＋ Novo'],['propostas','Propostas'],['oper','Operações'],['acomp','Acompanhar'],['audit','Auditoria'],['calib','Calibração']].concat(adm?[['dados','Dados'],['gestores','Gestores']]:[]).map(([k,l]) =>
+        '<button type="button" class="'+(GEST.view===k?'on':'')+'" onclick="'+(k==='editar'&&!GEST.edit?'gNovo()':k==='gestores'?'GEST.view=\'gestores\';gLoadGestores()':k==='propostas'?'gPropostas()':k==='oper'?'gOper()':k==='acomp'?'gAcomp()':k==='audit'?'gAudit()':k==='calib'?'gCalib()':k==='dados'?'gDados()':'GEST.view=\''+k+'\';gRender()')+'">'+l+(k==='propostas'?' <span class="badge-prop" hidden></span>':'')+'</button>').join('')+'</div>'+msg;
       if (GEST.view === 'editar' && GEST.edit) return h + editorHtml();
       if (GEST.view === 'gestores' && adm) return h + gestoresHtml();
       if (GEST.view === 'acomp') return h + acompHtml();
       if (GEST.view === 'audit') return h + auditHtml();
       if (GEST.view === 'calib') return h + calibHtml();
       if (GEST.view === 'propostas') return h + propostasHtml();
+      if (GEST.view === 'oper') return h + operHtml();
       if (GEST.view === 'dados') return h + dadosHtml();
       return h + planosHtml();
     }
@@ -2729,6 +2756,7 @@
     function sugerirAba(nome, cab) {
       const n = key_(nome), h = cab.map(key_), tem = re => h.some(x => re.test(x));
       const coords = tem(/lat|coorden/) && tem(/lon|lng|coorden/);
+      if (/ocorrencias|operac|\brat\b|pog/.test(n) || tem(/tipo_?relatorio|qtd_?bpmrv|nome_?operacao|operacao_?descricao/)) return 'OPERACOES';
       if (/furto|roubo|ifrv/.test(n) || h.some(x => /furto|roubo/.test(x))) return 'IFRV';
       if (/vmd|volume/.test(n) || tem(/^vmd|volume/)) return 'VOLUME_TRAFEGO';
       if (/articula/.test(n) || tem(/descr?_?unidade|desc unidade/)) return 'ARTICULACAO';
@@ -2765,10 +2793,11 @@
       const a = DAD.arq, aba = DAD.aba, modo = DAD.modo, info = (DAD.abas || []).find(x => x.chave === aba);
       if (!a || !a.linhas || !a.linhas.length) return gMsg('Escolha um arquivo com dados.');
       if (modo === 'substituir' && info && info.linhas && !confirm('Substituir a aba '+info.nome+' ('+fmt(info.linhas)+' linhas) pelas '+fmt(a.linhas.length)+' linhas do arquivo? A versão atual fica guardada e pode ser restaurada em "Desfazer".')) return;
+      if (aba === 'OPERACOES') operColunas(a);
       const LOTE = 4000, total = a.linhas.length; let id = null, env = 0;
       DAD.env = { total, env: 0 }; gRender();
       const falha = err => { DAD.env = null; gMsg('Envio interrompido: '+esc(err && err.message || err)+'. Nada foi alterado na aba de destino.'); };
-      gCall('dadosIniciar', { token: GEST.token, aba, modo, cabecalho: a.cab }).then(r => {
+      gCall('dadosIniciar', { token: GEST.token, aba, modo, cabecalho: a.cab, total }).then(r => {
         if (!r.ok) throw new Error(r.motivo); id = r.id;
         const prox = () => {
           if (env >= total) return gCall('dadosConcluir', { token: GEST.token, id });
@@ -2782,6 +2811,14 @@
         DAD.res = res; DAD.arq = null; gDados(); DAD.res = res;
       }).catch(falha);
     }
+    /** Exportação de operações: envia só as colunas usadas (local, data, natureza, unidade, duração, efetivo) e nunca nomes de militares. */
+    function operColunas(a) {
+      const ok = /ocorrencia|tipo.?relatorio|data.?hora.?fato|^data.?fato$|^data$|^hora$|^natureza.?(codigo|descricao)$|^natureza$|operacao|latitude|longitude|^lat$|^lon|municipio|unidade.?responsavel|^unidade$|^minutos$|duracao|^qtd|efetivo|logradouro.?nome|numero.?endereco|rodovia|^km$/;
+      const pessoal = /^relator_|_relator$|digitador|nome.?(policial|militar|condutor|autor|vitima)|cpf|matricula|^rg$|telefone/;
+      const keep = a.cab.map((c, i) => { const k = key_(c).replace(/\s+/g, '_'); return ok.test(k) && !pessoal.test(k) && !/secundaria/.test(k) ? i : -1; }).filter(i => i >= 0);
+      if (keep.length < 4 || keep.length === a.cab.length) { const sem = a.cab.map((c, i) => pessoal.test(key_(c).replace(/\s+/g, '_')) ? -1 : i).filter(i => i >= 0); if (sem.length === a.cab.length) return; keep.splice(0, keep.length, ...sem); }
+      a.cab = keep.map(i => a.cab[i]); a.linhas = a.linhas.map(l => keep.map(i => l[i]));
+    }
     function dadosDesfazer(aba) {
       const info = (DAD.abas || []).find(x => x.chave === aba);
       if (!confirm('Voltar a aba '+(info ? info.nome : aba)+' para a versão anterior ao último envio ('+fmt(info && info.copiaAnterior || 0)+' linhas)?')) return;
@@ -2794,6 +2831,7 @@
       if (r) {
         const v = r.verificacao || {};
         h += '<div class="g-msg ok"><b>Envio concluído: '+esc(r.aba)+'</b><br>'+(r.modo === 'substituir' ? fmt(r.linhas)+' linhas substituíram a aba.' : fmt(r.adicionadas)+' linha(s) nova(s) acrescentada(s); '+fmt(r.duplicadas)+' já existiam e foram ignoradas (comparadas por “'+esc(r.chave)+'”).')+
+          (r.semCopia ? '<br><small>Base grande: para respeitar o limite de 10 milhões de células do Google, não foi guardada cópia para desfazer.</small>' : '')+
           (r.colunasFaltando && r.colunasFaltando.length ? '<br>Colunas da aba que não vieram no arquivo (ficaram vazias): '+esc(r.colunasFaltando.join(', ')) : '')+
           (r.colunasIgnoradas && r.colunasIgnoradas.length ? '<br>Colunas do arquivo que não existem na aba (ignoradas): '+esc(r.colunasIgnoradas.join(', ')) : '')+
           (v.reconhecidas ? '<br><small>O aplicativo reconheceu: '+esc(v.reconhecidas.join(' · '))+'</small>' : '')+
@@ -2818,6 +2856,207 @@
           '<small>Aba: '+esc(x.nome)+(x.cabecalho.length ? ' · colunas: '+esc(x.cabecalho.slice(0,10).join(', '))+(x.cabecalho.length>10?'…':'') : '')+'</small>'+
           (x.copiaAnterior != null ? '<div class="btn-row"><button class="btn-sm ghost" type="button" onclick="dadosDesfazer(\''+x.chave+'\')">↶ Desfazer o último envio ('+fmt(x.copiaAnterior)+' linhas)</button></div>' : '')+'</div>').join('');
       else h += '<p class="muted">Carregando…</p>';
+      return h;
+    }
+
+    /* ---------- operações × demanda: o esforço do efetivo (RAT/POG/BOS) está onde e quando os registros acontecem? ---------- */
+    let OPER = null, L_oper = null;
+    const OPV = { cats: [true, false, false], unidade: -1, mapa: true };
+    const OP_CAT = ['Operações (RAT)', 'Fiscalizações e autuações', 'Atendimentos (acidentes, crimes, BOS)'];
+    function gk(la, lo) { return (+la).toFixed(2)+','+(+lo).toFixed(2); }   // célula de ~1 km
+    function gViz(k) { const p = k.split(',').map(Number), o = []; for (let i=-1;i<=1;i++) for (let j=-1;j<=1;j++) o.push((p[0]+i/100).toFixed(2)+','+(p[1]+j/100).toFixed(2)); return o; }
+    function operParams() {
+      const t = RESULT && RESULT.temData && RESULT.diasBase;
+      return Object.assign({}, selection(), { ini: t ? RESULT.diaRef - RESULT.diasBase : null, fim: t ? RESULT.diaRef : null });
+    }
+    function operCarregar(forcar) {
+      if (!RESULT) return Promise.resolve(null);
+      const k = JSON.stringify(operParams());
+      if (!forcar && OPER && OPER.chave === k && (OPER.dados || OPER.carregando)) return OPER.prom;
+      const o = OPER = { chave: k, carregando: true };
+      o.prom = run('operacoesAnalise', operParams()).then(d => {
+        if (OPER !== o) return o;
+        o.dados = d; o.carregando = false;
+        o.ck = d && d.cel ? d.cel.map(c => gk(c[0], c[1])) : [];
+        o.x = operCruzar(); operCobertura();
+        if (GEST.view === 'oper') gRender();
+        return o;
+      }).catch(e => { if (OPER === o) { o.carregando = false; o.erro = String(e && e.message || e); if (GEST.view === 'oper') gRender(); } return o; });
+      return o.prom;
+    }
+    /** Células críticas: as de maior demanda até somar 50% dos registros. */
+    function operHot(D) {
+      const ks = Object.keys(D).sort((a,b) => D[b]-D[a]), tot = ks.reduce((s,k) => s+D[k], 0), H = new Set();
+      let acc = 0; for (const k of ks) { if (acc >= tot*0.5) break; H.add(k); acc += D[k]; }
+      const perto = new Set(); H.forEach(k => gViz(k).forEach(x => perto.add(x)));
+      return { H, perto, ks, tot, share: tot ? acc/tot : 0 };
+    }
+    /** Horas (ou dias) de maior demanda até somar 50% dos registros. */
+    function operPico(arr) {
+      const ord = arr.map((v,i) => i).sort((a,b) => arr[b]-arr[a]), tot = arr.reduce((a,b) => a+b, 0), P = new Set();
+      let acc = 0; for (const i of ord) { if (acc >= tot*0.5) break; P.add(i); acc += arr[i]; }
+      return P;
+    }
+    function suav(M, k) { let s = M[k] || 0; gViz(k).forEach(x => { if (x !== k) s += 0.5*(M[x] || 0); }); return s; }   // a própria célula + metade das vizinhas (~1,5 km)
+    function rotuloLocal(cs) {
+      const c = cs.slice().sort((a,b) => b.n-a.n)[0] || {};
+      const nome = [c.rd, c.km ? 'km '+fmt(c.km[0],0) : ''].filter(Boolean).join(' ') || (c.la != null ? nomeLocal(c.la, c.lo).nome : '');
+      return { nome: nome || c.ci || '', cidade: c.ci || '' };
+    }
+    /** Cruza demanda (indicadores marcados) e esforço (categorias e unidade escolhidas no painel). */
+    function operCruzar(opt) {
+      const d = OPER && OPER.dados; if (!d || !d.aba || !d.esp || !RESULT) return null;
+      opt = opt || OPV;
+      const cats = opt.cats, uf = opt.unidade, ind = indSel(), ck = OPER.ck;
+      const D = {}, DC = {}, DH = new Array(24).fill(0), DW = new Array(7).fill(0);
+      RESULT.cells.forEach(c => { if (!ind[c.t || 0]) return; const k = gk(c.la, c.lo); D[k] = (D[k]||0)+c.n; (DC[k] = DC[k] || []).push(c);
+        if (c.h) c.h.forEach((v,i) => DH[i]+=v); if (c.w) c.w.forEach((v,i) => DW[i]+=v); });
+      const E = {}, EU = {}, EH = new Array(24).fill(0), EW = new Array(7).fill(0); let Et = 0, Nt = 0;
+      d.esp.forEach(r => { const [ci, ui, cat, n, hh] = r; if (!cats[cat]) return;
+        const k = ck[ci]; (EU[ui] = EU[ui] || {})[k] = (EU[ui][k]||0) + hh; if (uf >= 0 && ui !== uf) return;
+        E[k] = (E[k]||0) + hh; Et += hh; Nt += n; });
+      const HU = {}, WU = {};
+      d.hor.forEach(([ui, cat, h, n, hh]) => { if (!cats[cat]) return; (HU[ui] = HU[ui] || new Array(24).fill(0))[h] += hh; if (uf < 0 || ui === uf) EH[h] += hh; });
+      d.sem.forEach(([ui, cat, w, n, hh]) => { if (!cats[cat]) return; (WU[ui] = WU[ui] || new Array(7).fill(0))[w] += hh; if (uf < 0 || ui === uf) EW[w] += hh; });
+      const hs = operHot(D), PH = operPico(DH), PW = operPico(DW);
+      const somaEm = (M, S) => { let s = 0; Object.keys(M).forEach(k => { if (S.has(k)) s += M[k]; }); return s; };
+      const somaIdx = (a, S) => a.reduce((s,v,i) => s + (S.has(i) ? v : 0), 0);
+      const nCel = new Set(Object.keys(D).concat(Object.keys(E))).size;
+      const x = { Et, Nt, Dt: hs.tot, hs, PH, PW, DH, DW, EH, EW,
+        lugar: Et ? somaEm(E, hs.perto)/Et : null, areaCrit: nCel ? [...hs.perto].filter(k => D[k] || E[k]).length/nCel : 0,
+        hora: Et ? somaIdx(EH, PH)/Et : null, dia: Et ? somaIdx(EW, PW)/Et : null };
+      // áreas descobertas: entre as 40 células de maior demanda, as que recebem bem menos esforço que a sua parcela da demanda
+      const cob = k => { const ds = suav(D, k)/(hs.tot||1), es = Et ? suav(E, k)/Et : 0; return { ds, es, r: ds ? es/ds : null }; };
+      x.deficit = hs.ks.slice(0, 40).map(k => { const c = cob(k), cs = DC[k] || [], loc = rotuloLocal(cs), h = new Array(24).fill(0), n = cs.reduce((s,y) => s+y.n, 0);
+          cs.forEach(y => { if (y.h) y.h.forEach((v,i) => h[i]+=v); });
+          return { k, la: cs.reduce((s,y) => s+y.la*y.n, 0)/(n||1), lo: cs.reduce((s,y) => s+y.lo*y.n, 0)/(n||1), D: suav(D, k), E: suav(E, k), r: c.r, gap: c.ds - c.es, nome: loc.nome, cidade: loc.cidade, jan: bestWindow(h) }; })
+        .filter(a => a.r !== null && a.r < 0.5).sort((a,b) => b.gap-a.gap).slice(0, 12);
+      // esforço em excesso: muito esforço onde a demanda é pequena
+      x.excesso = Object.keys(E).filter(k => E[k] >= 0.01*Et).map(k => { const c = cob(k), i = ck.indexOf(k), p = d.cel[i] || k.split(',').map(Number);
+          return { k, la: p[0], lo: p[1], E: E[k], D: suav(D, k), r: c.r, gap: c.es - c.ds }; })
+        .filter(a => a.r === null || a.r > 3).sort((a,b) => b.gap-a.gap).slice(0, 8);
+      // comportamento de cada unidade, medido contra a demanda da sua própria área (cai para a área toda se a unidade não tiver área própria)
+      x.unidades = d.unid.map((nome, ui) => {
+        const Eu = EU[ui]; if (!Eu) return null;
+        const tot = Object.keys(Eu).reduce((s,k) => s+Eu[k], 0); if (!tot) return null;
+        const Du = {}, Hu = new Array(24).fill(0);
+        RESULT.cells.forEach(c => { if (!ind[c.t || 0] || !(c.fr === nome || String(c.fr).indexOf(nome+' / ') === 0)) return; const k = gk(c.la, c.lo); Du[k] = (Du[k]||0)+c.n; if (c.h) c.h.forEach((v,i) => Hu[i]+=v); });
+        const propria = Object.keys(Du).length > 0, h2 = propria ? operHot(Du) : hs, P2 = propria && Hu.some(Boolean) ? operPico(Hu) : PH;
+        const fora = d.fora.filter(f => f[0] === ui && cats[f[1]]).reduce((s,f) => s+f[4], 0);
+        const n = d.esp.filter(r => r[1] === ui && cats[r[2]]).reduce((s,r) => s+r[3], 0);
+        return { ui, nome, hh: tot, n, lugar: somaEm(Eu, h2.perto)/tot, hora: HU[ui] ? somaIdx(HU[ui], P2)/tot : null, fora: fora/tot, propria };
+      }).filter(Boolean).sort((a,b) => b.hh-a.hh);
+      // tipos de operação (só operações RAT)
+      const TT = {};
+      d.esT.forEach(([ci, ti, n, hh]) => { if (uf >= 0) return; const t = TT[ti] = TT[ti] || { ti, n: 0, hh: 0, perto: 0 }; t.n += n; t.hh += hh; if (hs.perto.has(ck[ci])) t.perto += hh; });
+      x.tipos = Object.values(TT).map(t => Object.assign(t, { nome: t.ti >= 0 ? d.tipos[t.ti] : 'Outras', lugar: t.hh ? t.perto/t.hh : 0 })).sort((a,b) => b.hh-a.hh);
+      return x;
+    }
+    /** Variável do cartão: peso extra para os trechos com pouca operação em relação à demanda (só operações RAT, todas as unidades). */
+    function operCobertura() {
+      if (!OPER) return;
+      OPER.cob = null;
+      const x = operCruzar({ cats: [true, false, false], unidade: -1 });
+      if (!x || !x.Et) return;
+      const D = {}, E = {}, ind = indSel();
+      RESULT.cells.forEach(c => { if (ind[c.t || 0]) { const k = gk(c.la, c.lo); D[k] = (D[k]||0)+c.n; } });
+      OPER.dados.esp.forEach(r => { if (r[2] === 0) { const k = OPER.ck[r[0]]; E[k] = (E[k]||0)+r[4]; } });
+      const m = {};
+      Object.keys(D).forEach(k => { const ds = suav(D, k)/(x.Dt||1), es = suav(E, k)/x.Et;
+        const bruto = Math.max(0.8, Math.min(1.5, Math.sqrt((ds+1e-6)/(es + 0.25*ds + 1e-6)))), conf = Math.min(1, suav(D, k)/5);   // poucos registros: efeito menor
+        m[k] = { mult: 1 + (bruto - 1)*conf, r: ds ? es/ds : null, hh: suav(E, k) }; });
+      OPER.cob = m;
+    }
+    function cobMult(c) { if (!varOn('varCobertura') || !OPER || !OPER.cob) return 1; const m = OPER.cob[gk(c.la, c.lo)]; return m ? m.mult : 1; }
+    function cobTxt(c) {
+      if (!OPER || !OPER.cob) return '';
+      const m = OPER.cob[gk(c.lat, c.lng)]; if (!m || m.r === null) return '';
+      const st = m.r < 0.5 ? ['#b91c1c', '<b>Área descoberta:</b> recebe '+fmt(100*m.r,0)+'% do esforço que a demanda pede'] : m.r > 2 ? ['#0369a1', '<b>Bem coberta:</b> já recebe '+fmt(m.r,1)+'× o esforço proporcional à demanda'] : ['#15803d', '<b>Cobertura proporcional</b> à demanda'];
+      return '<div class="alert-item" style="border-left-color:'+st[0]+'">👮 '+st[1]+' <small>('+fmt(m.hh,0)+' h·h de operações no período, a até ~1,5 km)'+(varOn('varCobertura') && m.r < 0.5 ? ' · prioridade aumentada no cartão' : '')+'</small></div>';
+    }
+
+    function gOper() { GEST.view = 'oper'; gRender(); operCarregar().then(() => { if (GEST.view === 'oper') gRender(); }); }
+    function operSet(k, v) { if (k === 'cat') OPV.cats[v] = !OPV.cats[v]; else OPV[k] = v; if (!OPV.cats.some(Boolean)) OPV.cats[0] = true; if (OPER) OPER.x = operCruzar(); gRender(); }
+    function nivelCor(p, ref) { return p == null ? '' : p >= ref ? 'ok' : p >= ref*0.6 ? 'med' : 'bad'; }
+    function barras(D, E, rot) {
+      const md = Math.max(...D, 1e-9), me = Math.max(...E, 1e-9), td = D.reduce((a,b)=>a+b,0)||1, te = E.reduce((a,b)=>a+b,0)||1;
+      return '<div class="op-bars">'+D.map((v,i) => '<div title="'+esc(rot(i))+': '+fmt(100*v/td,1)+'% dos registros · '+fmt(100*E[i]/te,1)+'% do esforço"><i class="d" style="height:'+Math.round(100*v/md)+'%"></i><i class="e" style="height:'+Math.round(100*E[i]/me)+'%"></i><span>'+rot(i, true)+'</span></div>').join('')+'</div>';
+    }
+    function operFoco(la, lo) { map.setView([la, lo], 14); if (isPhone()) $('panel').classList.remove('open'); }
+    function operDesenhar() {
+      if (!L_oper) L_oper = L.featureGroup().addTo(map);
+      L_oper.clearLayers();
+      const x = OPER && OPER.x, d = OPER && OPER.dados;
+      if (!x || !OPV.mapa || GEST.view !== 'oper' || tab !== 'gestao') return;
+      const E = {}; d.esp.forEach(([ci, ui, cat, n, hh]) => { if (OPV.cats[cat] && (OPV.unidade < 0 || ui === OPV.unidade)) E[ci] = (E[ci]||0) + hh; });
+      const mx = Math.max(...Object.values(E), 1e-9);
+      Object.keys(E).forEach(ci => { const p = d.cel[ci]; L.circle(p, { radius: 120 + 900*Math.sqrt(E[ci]/mx), color: '#1d4ed8', weight: 1, fillColor: '#3b82f6', fillOpacity: .28 })
+        .bindTooltip(fmt(E[ci],0)+' h·h de '+OP_CAT.filter((c,i) => OPV.cats[i]).join(' + ').toLowerCase()).addTo(L_oper); });
+      const pin = (a, i, cls, txt) => L.marker([a.la, a.lo], { icon: L.divIcon({ className: '', html: '<div class="op-pin '+cls+'">'+txt+(i+1)+'</div>', iconSize: [30, 22], iconAnchor: [15, 11] }) }).addTo(L_oper);
+      x.deficit.forEach((a, i) => pin(a, i, 'def', 'D').bindTooltip('<b>Área descoberta D'+(i+1)+'</b><br>'+esc(a.nome || a.cidade)+'<br>'+fmt(a.D,0)+' registros · '+fmt(a.E,0)+' h·h ('+fmt(100*a.r,0)+'% do proporcional)'));
+      x.excesso.forEach((a, i) => pin(a, i, 'exc', 'E').bindTooltip('<b>Esforço acima da demanda E'+(i+1)+'</b><br>'+fmt(a.E,0)+' h·h · '+fmt(a.D,0)+' registros'+(a.r === null ? ' (sem registros)' : ' ('+fmt(a.r,1)+'× o proporcional)')));
+    }
+    function operCsv() {
+      const x = OPER && OPER.x; if (!x) return;
+      const l = [['secao','local_ou_unidade','municipio','lat','lng','registros','esforco_hh','cobertura_ou_no_lugar','na_hora','fora_da_area']];
+      x.deficit.forEach((a,i) => l.push(['area_descoberta D'+(i+1), a.nome, a.cidade, a.la.toFixed(5), a.lo.toFixed(5), fmt(a.D,0), fmt(a.E,1), fmt(a.r,2), '', '']));
+      x.excesso.forEach((a,i) => l.push(['esforco_excesso E'+(i+1), '', '', (+a.la).toFixed(5), (+a.lo).toFixed(5), fmt(a.D,0), fmt(a.E,1), a.r===null?'':fmt(a.r,2), '', '']));
+      x.unidades.forEach(u => l.push(['unidade', u.nome, '', '', '', u.n, fmt(u.hh,1), fmt(u.lugar,2), u.hora==null?'':fmt(u.hora,2), fmt(u.fora,2)]));
+      const blob = new Blob(['﻿'+l.map(r => r.map(v => '"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\n')], { type: 'text/csv' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'operacoes_x_demanda.csv'; a.click();
+    }
+    /** Rota corretiva: as áreas descobertas viram um plano do gestor (a rota do gestor prevalece sobre a do sistema no cartão). */
+    function operRotaCorretiva() {
+      const x = OPER && OPER.x; if (!x || !x.deficit.length) return gMsg('Não há área descoberta para montar a rota corretiva.');
+      const n = Math.min(25, Math.max(3, Number($('selectPontos').value) || 5));
+      const pts = nnOrder(routeOrigin(), x.deficit.slice(0, n).map(a => ({ lat: a.la, lng: a.lo, a })));
+      gNovo();
+      GEST.edit.titulo = 'Rota corretiva — ' + areaLabel();
+      GEST.edit.pontos = pts.map((p, i) => ({ lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6), nome: p.a.nome || 'Área descoberta '+(i+1), cidade: p.a.cidade || '', tipo: 'base',
+        operacao: 'Patrulhamento preventivo — área descoberta', hIni: p.a.jan ? hm(p.a.jan.ini) : '', hFim: p.a.jan ? hm(p.a.jan.fim) : '' }));
+      GEST.edit.orientacoes = 'Rota corretiva (operações × demanda): estes locais concentram '+OC(true)+' mas receberam pouco esforço operacional no período. '+
+        'Hoje, '+fmt(100*(x.lugar||0),0)+'% do esforço está perto dos trechos críticos e '+fmt(100*(x.hora||0),0)+'% no horário crítico. Priorize a janela indicada em cada ponto.';
+      GEST.prevPath = null; gDrawEdit(true); gRender();
+    }
+    function operHtml() {
+      let h = '<h4>Operações × demanda</h4><p class="muted" style="font-size:.72rem">Compara <b>onde e quando</b> o efetivo atuou (RAT/POG/BOS da aba de operações) com onde e quando ocorrem os '+OC(true)+'. Mostra as áreas descobertas, o esforço fora do lugar ou do horário e o comportamento de cada unidade.</p>';
+      if (!RESULT) return h + '<div class="g-box">Escolha a fração nos filtros e clique em <b>Gerar rota preventiva</b>; o cruzamento usa a mesma área e período.</div>';
+      if (!OPER || OPER.carregando) return h + '<div class="g-box">Lendo as operações da área… <small>(a primeira consulta de cada fração lê a base inteira e pode levar até um minuto; as seguintes são imediatas)</small></div>';
+      if (OPER.erro) return h + '<div class="g-msg">Falha ao ler as operações: '+esc(OPER.erro)+' <button class="btn-sm ghost" type="button" onclick="operCarregar(true).then(()=>gRender())">Tentar de novo</button></div>';
+      const d = OPER.dados;
+      if (!d.aba || d.motivo) return h + '<div class="g-box">'+esc(d.motivo || 'Sem dados de operações.')+(GEST.user.papel === 'admin' ? '<br><button class="btn-sm" type="button" onclick="gDados()">Ir para Dados</button>' : '')+'</div>';
+      const x = OPER.x || (OPER.x = operCruzar());
+      if (!d.usados || !x) return h + '<div class="g-box">Nenhuma operação desta seleção no período dos '+OC(true)+' ('+fmt(d.linhas)+' linhas na aba '+esc(d.nome)+').</div>';
+      const per = d.dIni != null ? dataBR(new Date(d.dIni*864e5).toISOString().slice(0,10))+' a '+dataBR(new Date(d.dFim*864e5).toISOString().slice(0,10)) : '';
+      h += '<div class="op-ctl">'+OP_CAT.map((c,i) => '<label><input type="checkbox" '+(OPV.cats[i]?'checked':'')+' onchange="operSet(\'cat\','+i+')"> '+c+'</label>').join('')+
+        '<label>Unidade <select onchange="operSet(\'unidade\',+this.value)"><option value="-1">Todas da seleção</option>'+x.unidades.map(u => '<option value="'+u.ui+'"'+(u.ui===OPV.unidade?' selected':'')+'>'+esc(u.nome)+'</option>').join('')+'</select></label>'+
+        '<label><input type="checkbox" '+(OPV.mapa?'checked':'')+' onchange="operSet(\'mapa\',this.checked)"> Mostrar no mapa</label></div>';
+      h += '<p class="muted" style="font-size:.7rem">'+fmt(x.Nt)+' registros · '+fmt(x.Et,0)+' homem-hora · '+esc(per)+(d.temDuracao && d.temEfetivo ? '' : ' · '+(!d.temDuracao ? 'sem duração (1 h por operação)' : '')+(!d.temEfetivo ? ' sem efetivo (2 policiais)' : ''))+'</p>';
+      if (!x.Et) return h + '<div class="g-box">Nenhum registro nas categorias marcadas.</div>';
+      const kpi = (t, p, ref, sub) => '<div class="op-kpi '+nivelCor(p, ref)+'"><b>'+(p==null?'—':fmt(100*p,0)+'%')+'</b><span>'+t+'</span><small>'+sub+'</small></div>';
+      const horas = [...x.PH].sort((a,b) => a-b), dias = [...x.PW].sort((a,b) => a-b);
+      h += '<div class="op-kpis">'+
+        kpi('no lugar certo', x.lugar, 0.5, 'do esforço a até ~1,5 km dos trechos críticos, que têm 50% dos '+OC(true)+' em '+fmt(100*x.areaCrit,0)+'% da área')+
+        kpi('na hora certa', x.hora, 0.5, 'do esforço no horário crítico ('+horas.length+' h que somam 50% dos registros)')+
+        kpi('nos dias certos', x.dia, 0.5, 'do esforço nos dias críticos ('+dias.map(i => DIAS[i]).join(', ')+')')+'</div>'+
+        '<p class="muted" style="font-size:.68rem">Referência: 50% ou mais = esforço proporcional à demanda (verde); abaixo de 30% = distorção (vermelho).</p>';
+      h += '<h4>Hora do dia: <span class="lg d">registros</span> × <span class="lg e">esforço</span></h4>'+barras(x.DH, x.EH, (i, c) => c ? (i%3===0 ? String(i).padStart(2,'0') : '') : hh(i));
+      h += '<h4>Dia da semana</h4>'+barras(x.DW, x.EW, (i, c) => c ? DIAS[i].slice(0,3) : DIAS[i]);
+      h += '<h4>🔴 Áreas descobertas ('+x.deficit.length+')</h4>'+(x.deficit.length ? '<table class="op-tb"><tr><th></th><th>Local</th><th>Reg.</th><th>h·h</th><th>Cobertura</th><th>Janela</th></tr>'+
+        x.deficit.map((a,i) => '<tr onclick="operFoco('+a.la+','+a.lo+')"><td><span class="op-pin def">D'+(i+1)+'</span></td><td>'+esc(a.nome || '—')+'<br><small>'+esc(a.cidade)+'</small></td><td>'+fmt(a.D,0)+'</td><td>'+fmt(a.E,0)+'</td><td><b class="bad">'+fmt(100*a.r,0)+'%</b></td><td>'+(a.jan ? hh(a.jan.ini)+'–'+hh(a.jan.fim) : '')+'</td></tr>').join('')+'</table>'+
+        '<p class="muted" style="font-size:.68rem">Cobertura = parcela do esforço ÷ parcela da demanda, a até ~1,5 km (100% = proporcional). Clique numa linha para ver no mapa.</p>'+
+        '<div class="btn-row"><button class="btn-sm gm" type="button" onclick="operRotaCorretiva()">🛠 Montar rota corretiva com as áreas descobertas</button></div>'
+        : '<p class="muted">Nenhum dos trechos críticos recebe menos da metade do esforço proporcional.</p>');
+      h += '<h4>🔵 Esforço acima da demanda ('+x.excesso.length+')</h4>'+(x.excesso.length ? '<table class="op-tb"><tr><th></th><th>Local</th><th>h·h</th><th>Reg.</th><th>Relação</th></tr>'+
+        x.excesso.map((a,i) => { const n = nomeLocal(a.la, a.lo); return '<tr onclick="operFoco('+a.la+','+a.lo+')"><td><span class="op-pin exc">E'+(i+1)+'</span></td><td>'+esc(n.nome || '')+'<br><small>'+esc(n.cidade || '')+'</small></td><td>'+fmt(a.E,0)+'</td><td>'+fmt(a.D,0)+'</td><td>'+(a.r===null?'sem registros':fmt(a.r,1)+'×')+'</td></tr>'; }).join('')+'</table>'+
+        '<p class="muted" style="font-size:.68rem">Pode ser legítimo (base da fração, posto fixo, operação de fiscalização planejada); avalie antes de remanejar.</p>' : '<p class="muted">Nenhum local com esforço muito acima da demanda.</p>');
+      h += '<h4>👮 Comportamento por unidade</h4><table class="op-tb"><tr><th>Unidade</th><th>h·h</th><th>No lugar</th><th>Na hora</th><th>Fora da área</th></tr>'+
+        x.unidades.map(u => '<tr onclick="operSet(\'unidade\','+(u.ui===OPV.unidade?-1:u.ui)+')"'+(u.ui===OPV.unidade?' class="on"':'')+'><td>'+esc(u.nome)+(u.propria?'':' <small title="Sem registros na área própria: comparada com a área toda">*</small>')+'</td><td>'+fmt(u.hh,0)+'</td>'+
+          '<td class="'+nivelCor(u.lugar,0.5)+'">'+fmt(100*u.lugar,0)+'%</td><td class="'+nivelCor(u.hora,0.5)+'">'+(u.hora==null?'—':fmt(100*u.hora,0)+'%')+'</td><td'+(u.fora>0.2?' class="bad"':'')+'>'+fmt(100*u.fora,0)+'%</td></tr>').join('')+'</table>'+
+        '<p class="muted" style="font-size:.68rem">Cada unidade é medida contra os trechos e horários críticos da <b>sua</b> área. Clique numa unidade para filtrar o painel e o mapa.</p>';
+      if (x.tipos.length && OPV.cats[0]) h += '<h4>Tipos de operação</h4><table class="op-tb"><tr><th>Tipo</th><th>Reg.</th><th>h·h</th><th>No lugar</th></tr>'+
+        x.tipos.slice(0, 16).map(t => '<tr><td>'+esc(t.nome)+'</td><td>'+fmt(t.n)+'</td><td>'+fmt(t.hh,0)+'</td><td class="'+nivelCor(t.lugar,0.5)+'">'+fmt(100*t.lugar,0)+'%</td></tr>').join('')+'</table>';
+      h += '<div class="btn-row"><button class="btn-sm ghost" type="button" onclick="operCsv()">⬇ Planilha (CSV)</button><button class="btn-sm ghost" type="button" onclick="operCarregar(true).then(()=>gRender())">↻ Atualizar</button></div>';
       return h;
     }
 
@@ -3063,6 +3302,7 @@
       else if (tab === 'rodovias') b.innerHTML = roadsHtml();
       else if (tab === 'modelo') b.innerHTML = modelHtml();
       else b.innerHTML = cardHtml(CURRENT || (MODE==='incid'?INC[0]:PRED[0]));
+      setTimeout(operDesenhar, 0);   // camada de operações só com o painel Gestão ▸ Operações aberto
     }
     function hoursHtml(h, win) {
       if (!h) return '<p class="muted">A base não informa horário.</p>';
@@ -3083,7 +3323,7 @@
       const tr = RESULT.temData ? Math.round((c.trend-1)*100) : null;
       return '<h3>'+(c.kind==='pred'?'Ponto Preditivo #':'Local de '+OC(true)+' #')+c.rank+'</h3>'+(c.st?'<div style="margin:2px 0 4px">'+stChip(c.st)+' <small class="muted">'+stExplica(c.st)+'</small></div>':'')+'<div class="muted">'+(stopIdx>=0?'Parada nº '+(stopIdx+1)+' da rota · ':'')+esc(fmt(c.lat,5)+', '+fmt(c.lng,5))+'</div>'+
         (() => { const cv = chuvaDoPonto(c); return cv && cv.obs >= 3 && Math.abs(cv.rr - 1) >= 0.2 ? '<div class="alert-item" style="border-left-color:#0284c7">🌧 '+(cv.rr > 1 ? '<b>Sensível à chuva:</b> ' + fmt(cv.rr, 1) + '× mais registros com chuva' : '<b>Menos registros com chuva</b> (' + fmt(cv.rr, 1) + '×)')+' <small>('+fmt(cv.obs,0)+' registros em horas de chuva; esperado '+fmt(cv.esp,1)+')</small>'+
-          (chuvaAtiva() ? '<br>Chuva prevista no horário escolhido: prioridade ajustada.' : '')+'</div>' : ''; })()+
+          (chuvaAtiva() ? '<br>Chuva prevista no horário escolhido: prioridade ajustada.' : '')+'</div>' : ''; })()+cobTxt(c)+
         '<div class="pred-box"><b style="color:var(--purple)">🔮 Predição</b><br>'+
           'Janela prevista: <b>'+winTxt(c)+'</b>'+(c.diaPrev?' · dia mais provável: <b>'+DIAS[c.diaPrev.dia]+'</b>':'')+
           (c.e30!=null?'<br>Esperado em 30 dias: <b>≈ '+fmt(c.e30,1)+'</b> '+OC(false)+'(s)':'')+(tr!=null?' · tendência trimestral '+(tr>0?'↑ '+tr+'%':tr<0?'↓ '+(-tr)+'%':'estável'):'')+
@@ -3292,6 +3532,7 @@
     ['varViz','varCal','varVmd'].forEach(id => $(id).addEventListener('change', () => { saveVars(); if (RESULT) retrain(false); }));
     $('varClima').addEventListener('change', () => { saveVars(); if (!RESULT) return; if (varOn('varClima') && !(ML.clima && ML.clima.ok)) loadClima(); else refitRain(); });
     $('varTransito').addEventListener('change', () => { saveVars(); if (RESULT) buildRoute(); });
+    $('varCobertura').addEventListener('change', () => { saveVars(); if (!RESULT) return; if (varOn('varCobertura')) operCarregar().then(() => analyze(true)); else analyze(true); });
     ['selEstrategia','selPostos','selAlcance'].forEach(id => $(id).addEventListener('change', () => { if (RESULT) { planPosts(); draw(); buildRoute(); renderInsight(); if ($('panel').classList.contains('open')) renderPanel(); } }));
     ['selectPontos','selectKm','selectOrigem'].forEach(id => $(id).addEventListener('change', () => {
       if (id==='selectOrigem' && $(id).value==='GPS' && GPS.watch===null) toggleGps();

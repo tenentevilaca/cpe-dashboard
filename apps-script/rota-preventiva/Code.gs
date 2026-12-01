@@ -38,6 +38,7 @@ const CFG = {
   ARTICULACAO_SHEETS: ['ARTICULACAO', 'ARTICULAÇÃO', 'Articulacao', 'Articulação'],
   ALERT_SHEETS: ['BLOQUEIOS', 'ALERTAS', 'INTERDICOES', 'INTERDIÇÕES'],
   IFRV_SHEETS: ['IFRV', 'FURTO_ROUBO', 'FURTOS E ROUBOS', 'Furto e Roubo de Veículos'],
+  OPER_SHEETS: ['OPERACOES', 'OPERAÇÕES', 'Operacoes', 'Operações', 'ATIVIDADES'],   // RAT/POG/BOS: operações realizadas
   VOLUME_SHEETS: ['VOLUME_TRAFEGO', 'VOLUME TRAFEGO', 'Volume de tráfego', 'VMD'],
   HIST_TRANSITO: '_HIST_TRANSITO',   // amostras do índice de lentidão (Google) para formar histórico
   DICTIONARY_SHEETS: ['Mapa Frações', 'Mapa Fracoes', 'Dicionário', 'Dicionario'],
@@ -74,8 +75,8 @@ const FIELD_ALIASES = {
   data: ['data', 'data fato', 'data do fato', 'data ocorrencia', 'dt fato', 'dt', 'data hora', 'data hora fato'],
   hora: ['hora', 'horario', 'hora fato', 'hora do fato', 'hora ocorrencia', 'data hora', 'data hora fato'],
   escore: ['escore', 'score', 'escore de risco', 'risco', 'indice de risco', 'peso', 'gravidade'],
-  rodovia: ['rodovia', 'br', 'via', 'rodovia km', 'trecho'],
-  km: ['km', 'marco km', 'quilometro'],
+  rodovia: ['rodovia', 'br', 'via', 'rodovia km', 'trecho', 'logradouro nome', 'nome logradouro'],   // REDS: logradouro_nome = "MG 050"
+  km: ['km', 'marco km', 'quilometro', 'numero endereco'],                                         // REDS: numero_endereco = km na rodovia
   ini: ['inicio', 'km inicio', 'km inicial', 'inicio km', 'km ini'],
   fim: ['fim', 'km fim', 'km final', 'fim km'],
   extensao: ['extensao', 'extensao km', 'ext'],
@@ -135,8 +136,9 @@ function calcularRotaAvancada(p) {
   const tz = ss.getSpreadsheetTimeZone();
   // Fontes: acidentes (STV) e, se existir, a aba IFRV (furtos e roubos de veículos)
   const sources = [{ table: found.table, tipo: 0 }];
-  const ifrvSheet = findSheet_(ss, CFG.IFRV_SHEETS);
-  const ifrvInfo = { aba: !!ifrvSheet, linhas: 0, usados: 0, semLocal: 0, recuperacao: 0, semNatureza: 0, porKm: 0 };
+  let ifrvSheet = findSheet_(ss, CFG.IFRV_SHEETS), ifrvEstrito = false;
+  if (!ifrvSheet) { ifrvSheet = operSheet_(ss); ifrvEstrito = !!ifrvSheet; }   // sem aba IFRV: furtos/roubos (C01155/C01157) da aba de operações
+  const ifrvInfo = { aba: !!ifrvSheet, fonte: ifrvSheet ? ifrvSheet.getName() : '', linhas: 0, usados: 0, semLocal: 0, recuperacao: 0, semNatureza: 0, porKm: 0 };
   if (ifrvSheet && (!found.sheet || ifrvSheet.getSheetId() !== found.sheet.getSheetId())) {
     const tb = readTable_(ifrvSheet, { fracCodes: ctx.codeToFrac });
     ifrvInfo.linhas = tb.rows.length;
@@ -170,17 +172,20 @@ function calcularRotaAvancada(p) {
   const evKey = [], evDay = [], evHour = [];
 
   sources.forEach(src => { const table = src.table, col = table.columns, natCols = src.tipo === 'ifrv' ? naturezaCols_(table) : null;
+  const kmPorEndereco = col.km >= 0 && /endereco/.test(key_(table.headers[col.km]));
   table.rows.forEach(r => {
     let tipo = src.tipo;
     if (tipo === 'ifrv') {
       tipo = naturezaIfrv_(r, natCols);
+      if (ifrvEstrito && (tipo === 3 || tipo === -2)) return;   // aba de operações: só o que é furto ou roubo
+      if (tipo === -2) tipo = 3;
       if (tipo < 0) { ifrvInfo.recuperacao++; return; }   // recuperação/localização de veículo não é furto nem roubo
       if (tipo === 3) ifrvInfo.semNatureza++;
     }
     let lat = null, lng = null;
     if (col.lat >= 0 && col.lng >= 0) { lat = coord_(r[col.lat], 90); lng = coord_(r[col.lng], 180); }
     else if (col.coord >= 0) { const c = splitCoord_(r[col.coord]); lat = c[0]; lng = c[1]; }
-    if ((lat === null || lng === null || (lat === 0 && lng === 0)) && col.rodovia >= 0 && col.km >= 0) {
+    if ((lat === null || lng === null || (lat === 0 && lng === 0)) && col.rodovia >= 0 && col.km >= 0 && (!kmPorEndereco || rodoviaOk_(r[col.rodovia]))) {
       const pt = lin.pointAt(r[col.rodovia], number_(r[col.km]));   // sem coordenada: rodovia + km pela malha calibrada
       if (pt) { lat = pt[0]; lng = pt[1]; if (src.tipo === 'ifrv') ifrvInfo.porKm++; }
     }
@@ -225,12 +230,13 @@ function calcularRotaAvancada(p) {
       if (d > c.ul) c.ul = d;
       if (!minDate || d < minDate) minDate = d;
     }
-    if (!c.rd && col.rodovia >= 0) c.rd = String(r[col.rodovia] || '').trim();
+    const rv = col.rodovia >= 0 ? String(r[col.rodovia] || '').trim() : '';
+    if (rv && (!c.rd || (!rodoviaOk_(c.rd) && rodoviaOk_(rv)))) { c.rd = rv; c.km = null; }   // prefere o nome da rodovia ao da rua
     if (!c.ci) c.ci = v.cidade || '';
     if (!c.fr && frac) { c.fr = fracLabel_(frac); c.sd = frac.sede || ''; }
-    if (col.km >= 0) {
+    if (col.km >= 0 && (!kmPorEndereco || (rodoviaOk_(rv) && rodKey_(rv) === rodKey_(c.rd)))) {   // nº do endereço só é km quando o logradouro é rodovia
       const km = number_(r[col.km]);
-      if (km !== null) c.km = c.km ? [Math.min(c.km[0], km), Math.max(c.km[1], km)] : [km, km];
+      if (km !== null && (!kmPorEndereco || (km > 0 && km < 1200))) (c._k = c._k || []).push(km);
     }
     const sd = frac ? (frac.sedes && frac.sedes[sedeLevel]) || frac.sede : '';
     if (sd) sedes[sd] = (sedes[sd] || 0) + 1;
@@ -240,6 +246,11 @@ function calcularRotaAvancada(p) {
   const out = Object.keys(cells).map(k => {
     const c = cells[k];
     c.la = round_(c.la / c.n, 6); c.lo = round_(c.lo / c.n, 6);
+    if (c._k) {   // km do trecho: faixa central dos valores (descarta km digitado errado)
+      const v = c._k.sort((a, b) => a - b), q = f => v[Math.min(v.length - 1, Math.floor(f * v.length))], med = q(0.5);
+      c.km = Math.abs(q(0.9) - q(0.1)) <= 5 ? [q(0.1), q(0.9)] : [med, med];
+      delete c._k;
+    }
     c.ul = c.ul ? Utilities.formatDate(new Date(c.ul), tz, 'dd/MM/yyyy') : '';
     if (lin.segs.length) {
       // Km do acidente: projeção da coordenada sobre o traçado calibrado do plano rodoviário.
@@ -739,18 +750,22 @@ function naturezaCols_(table) {
   return nat.length ? nat : out;   // havendo coluna de natureza, só ela decide (textos livres podem citar "recuperado", "km 155"...)
 }
 /**
- * 1 = furto, 2 = roubo, 3 = furto/roubo sem natureza identificada, -1 = recuperação/localização (ignorado).
+ * 1 = furto, 2 = roubo, 3 = furto/roubo sem natureza identificada, -1 = recuperação/localização (ignorado), -2 = operação policial.
  * Reconhece o texto (FURTO, ROUBO) e os códigos do REDS/Código Penal (C01155 / art. 155 = furto; C01157 / art. 157 = roubo).
  */
 function naturezaIfrv_(row, cols) {
   const txt = (cols && cols.length ? cols.map(i => row[i]) : row).map(v => String(v == null ? '' : v)).join(' ').toUpperCase()
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (/RECUPERA|LOCALIZA(CAO|DO)|ENCONTRAD/.test(txt)) return -1;
+  if (/\bOPERA(CAO|COES)\b|\bY\d{5}\b/.test(txt)) return -2;   // operação policial ("operação de combate a furto/roubo") não é o crime
   const roubo = /ROUB|C0?1\.?157|ART\.?\s*157/.test(txt), furto = /FURT|C0?1\.?155|ART\.?\s*155/.test(txt);
   if (roubo) return 2;
   if (furto) return 1;
   return 3;
 }
+
+/** Logradouro que é rodovia (BR 381, MG-050, MGC 135, LMG 808, AMG 0100...). */
+function rodoviaOk_(s) { return /^\s*(BR|MG|MGC|LMG|AMG|CMG|MGT)\s*[-\/]?\s*\d{2,4}\b/i.test(String(s || '')); }
 
 /* ---------- volume de tráfego (VMD) ---------- */
 /** "BR-381", "BR 381", "br381" → "BR381"; só números → "381". */
@@ -916,6 +931,13 @@ function diagnosticarPlanilha() {
       ' · colunas: ' + Object.keys(tb.columns).filter(k => tb.columns[k] >= 0).map(k => k + '=' + tb.headers[tb.columns[k]]).join(', ') +
       ' · natureza lida em: ' + (nc.map(i => tb.headers[i]).join(', ') || 'todas as colunas'));
   } else report.push('IFRV: aba não encontrada (nomes aceitos: ' + CFG.IFRV_SHEETS.join(', ') + ').');
+  const op = operSheet_(SpreadsheetApp.getActiveSpreadsheet());
+  if (op) {
+    const t = readTable_(op, { maxRows: 1, extra: OPER_EXTRA }), xc = t.extraCols;
+    report.push('OPERACOES: aba "' + op.getName() + '" · ' + Math.max(0, op.getLastRow() - t.headerRow) + ' linhas · colunas: ' +
+      Object.keys(xc).filter(k => xc[k] >= 0).map(k => k + '=' + t.headers[xc[k]]).concat(['lat', 'lng', 'data', 'hora'].filter(k => t.columns[k] >= 0).map(k => k + '=' + t.headers[t.columns[k]])).join(', ') +
+      (findSheet_(SpreadsheetApp.getActiveSpreadsheet(), CFG.IFRV_SHEETS) ? '' : ' · também usada para furtos/roubos (sem aba IFRV)'));
+  } else report.push('OPERACOES: aba não encontrada (Gestão ▸ Operações fica sem dados).');
   ctx.warnings.forEach(w => report.push('AVISO: ' + w));
   Logger.log(report.join('\n'));
   return report;
@@ -967,7 +989,8 @@ function loadContext_() {
 
   // 3) Demais abas com hierarquia/município
   // O PLANO_RODOVIARIO descreve trechos de rodovia; não define a hierarquia das frações.
-  const skip = [dict, art, findSheet_(ss, CFG.ALERT_SHEETS), findSheet_(ss, CFG.PLANO_SHEETS)].filter(Boolean).map(s => s.getSheetId());
+  // OPERACOES: a unidade que atuou não define a área de responsabilidade (operações em apoio a outras frações).
+  const skip = [dict, art, findSheet_(ss, CFG.ALERT_SHEETS), findSheet_(ss, CFG.PLANO_SHEETS), operSheet_(ss)].filter(Boolean).map(s => s.getSheetId());
   const tables = [];
   ss.getSheets().forEach(sheet => {
     if (skip.indexOf(sheet.getSheetId()) >= 0 || /^_/.test(sheet.getName())) return;
@@ -1279,6 +1302,11 @@ function readTable_(sheet, opts) {
   }
 
   const wanted = [];
+  table.extraCols = {};
+  if (opts.extra) Object.keys(opts.extra).forEach(k => {
+    const i = table.headers.findIndex(h => opts.extra[k].test(key_(h).replace(/[^a-z0-9]+/g, ' ').trim()));
+    table.extraCols[k] = i; if (i >= 0) wanted.push(i);
+  });
   Object.keys(table.columns).forEach(k => {
     if (opts.fields && opts.fields.indexOf(k) < 0) return;
     [table.columns[k], table.codeColumns[k], table.extract[k]].concat(table.codeLists[k] || []).forEach(c => { if (c >= 0) wanted.push(c); });
@@ -1292,6 +1320,7 @@ function readTable_(sheet, opts) {
   table.columns = shift(table.columns);
   table.codeColumns = shift(table.codeColumns);
   table.extract = shift(table.extract);
+  table.extraCols = shift(table.extraCols);
   Object.keys(table.codeLists).forEach(k => { table.codeLists[k] = table.codeLists[k].filter(c => c >= minC && c <= maxC).map(c => c - minC); });
   return table;
 }
@@ -1301,10 +1330,11 @@ function findStvTable_(ss, fracCodes) {
   const named = findSheet_(ss, CFG.STV_SHEETS);
   if (named) { const t = readTable_(named, { fracCodes: fracCodes }); if (hasCoords(t) && t.rows.length) return { sheet: named, table: t }; }
   let best = null;
-  const ifrv = findSheet_(ss, CFG.IFRV_SHEETS);
+  const ifrv = findSheet_(ss, CFG.IFRV_SHEETS), oper = operSheet_(ss);
   ss.getSheets().forEach(sh => {
     if (named && sh.getSheetId() === named.getSheetId()) return;
     if (ifrv && sh.getSheetId() === ifrv.getSheetId()) return;   // furtos/roubos: fonte própria
+    if (oper && sh.getSheetId() === oper.getSheetId()) return;   // operações: fonte própria
     if (/^_/.test(sh.getName())) return;                             // abas internas (cópias, cache)
     const head = readTable_(sh, { maxRows: 1 });
     if (!hasCoords(head)) return;
@@ -2301,12 +2331,16 @@ const DADOS_ABAS = {
   VOLUME_TRAFEGO: { nomes: CFG.VOLUME_SHEETS, desc: 'Volume de tráfego (VMD)' },
   ARTICULACAO: { nomes: CFG.ARTICULACAO_SHEETS, desc: 'Articulação das frações' },
   ANEXO_A: { nomes: ['ANEXO_A', 'ANEXO A', 'Anexo A'], desc: 'Municípios × frações (ANEXO A)' },
-  BLOQUEIOS: { nomes: CFG.ALERT_SHEETS, desc: 'Bloqueios e alertas' }
+  BLOQUEIOS: { nomes: CFG.ALERT_SHEETS, desc: 'Bloqueios e alertas' },
+  OPERACOES: { nomes: CFG.OPER_SHEETS, desc: 'Operações realizadas (RAT/POG/BOS)' }
 };
 const UP_MAX_LOTE = 10000;
+const CEL_GRANDE = 2e6;   // aba acima disso (linhas × colunas) não guarda cópia para desfazer
+function celulas_(sh) { return sh ? sh.getMaxRows() * sh.getMaxColumns() : 0; }
 function abaDados_(chave) {
   const d = DADOS_ABAS[chave]; if (!d) throw new Error('Aba de destino inválida.');
-  return findSheet_(SpreadsheetApp.getActiveSpreadsheet(), d.nomes);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return chave === 'OPERACOES' ? operSheet_(ss) : findSheet_(ss, d.nomes);
 }
 /** Abas que o administrador pode atualizar, com o tamanho atual e se há cópia anterior para desfazer. */
 function dadosAbas(token) {
@@ -2337,6 +2371,11 @@ function dadosIniciar(req) {
   if (!cab.length || cab.every(x => !x)) return { ok: false, motivo: 'O arquivo não tem cabeçalho (a primeira linha deve ter os nomes das colunas).' };
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   ss.getSheets().filter(s => /^_UP_/.test(s.getName())).forEach(s => ss.deleteSheet(s));   // envios abandonados
+  // Limite do Google Planilhas: 10 milhões de células. Base grande (ex.: operações) não guarda cópia anterior.
+  const alvo = abaDados_(req.aba);
+  if (celulas_(alvo) > CEL_GRANDE) { const bk = ss.getSheetByName('_ANTERIOR_' + req.aba); if (bk) ss.deleteSheet(bk); }
+  const usadas = ss.getSheets().reduce((t, x) => t + celulas_(x), 0), novas = (Number(req.total) || 0) * cab.length;
+  if (usadas + novas > 9.8e6) return { ok: false, motivo: 'A planilha ficaria com ' + (Math.round((usadas + novas) / 1e5) / 10).toString().replace('.', ',') + ' milhões de células, acima do limite do Google (10 milhões). Envie menos colunas ou um período menor, ou apague abas que não são mais usadas.' };
   const id = Utilities.getUuid().replace(/-/g, '').slice(0, 10);
   const sh = ss.insertSheet('_UP_' + id); sh.hideSheet();
   sh.getRange(1, 1, 1, cab.length).setValues([cab]);
@@ -2379,12 +2418,14 @@ function dadosConcluir(req) {
   let out;
   if (meta.modo === 'substituir' || !alvo || alvo.getLastRow() < 2) {
     const nome = alvo ? alvo.getName() : meta.aba;
+    const grande = celulas_(alvo) > CEL_GRANDE;
     if (alvo) {
       const velho = ss.getSheetByName('_ANTERIOR_' + meta.aba); if (velho) ss.deleteSheet(velho);
-      alvo.setName('_ANTERIOR_' + meta.aba); alvo.hideSheet();
+      if (grande) ss.deleteSheet(alvo);   // base grande: sem cópia (limite de células da planilha)
+      else { alvo.setName('_ANTERIOR_' + meta.aba); alvo.hideSheet(); }
     }
     up.setName(nome); up.showSheet();
-    out = { modo: 'substituir', linhas: recebidas, adicionadas: recebidas, duplicadas: 0, copiaAnterior: !!alvo };
+    out = { modo: 'substituir', linhas: recebidas, adicionadas: recebidas, duplicadas: 0, copiaAnterior: !!alvo && !grande, semCopia: grande };
   } else {
     // acrescentar: colunas casadas pelo nome do cabeçalho; ignora linhas já existentes (pelo nº da ocorrência, ou linha idêntica)
     const hA = alvo.getRange(1, 1, 1, alvo.getLastColumn()).getDisplayValues()[0], hU = up.getRange(1, 1, 1, up.getLastColumn()).getDisplayValues()[0];
@@ -2400,15 +2441,18 @@ function dadosConcluir(req) {
     const exist = new Set(alvo.getRange(2, 1, alvo.getLastRow() - 1, hA.length).getValues().map(assinatura));
     const add = []; let dup = 0;
     novas.forEach(r => { const a = assinatura(r); if ((ck >= 0 && !a) || !exist.has(a)) { add.push(r); exist.add(a); } else dup++; });
+    const grande = celulas_(alvo) > CEL_GRANDE;
     if (add.length) {
       const velho = ss.getSheetByName('_ANTERIOR_' + meta.aba); if (velho) ss.deleteSheet(velho);
-      const bk = ss.insertSheet('_ANTERIOR_' + meta.aba); bk.hideSheet();   // cópia para desfazer
-      const all = alvo.getDataRange().getValues(); bk.getRange(1, 1, all.length, all[0].length).setValues(all);
+      if (!grande) {
+        const bk = ss.insertSheet('_ANTERIOR_' + meta.aba); bk.hideSheet();   // cópia para desfazer
+        const all = alvo.getDataRange().getValues(); bk.getRange(1, 1, all.length, all[0].length).setValues(all);
+      }
       for (let i = 0; i < add.length; i += 5000) { const part = add.slice(i, i + 5000); alvo.getRange(alvo.getLastRow() + 1, 1, part.length, hA.length).setValues(part); }
     }
     ss.deleteSheet(up);
     out = { modo: 'acrescentar', linhas: recebidas, adicionadas: add.length, duplicadas: dup, chave: ck >= 0 ? hA[ck] : '(linha inteira)',
-      colunasFaltando: faltam, colunasIgnoradas: sobram, copiaAnterior: add.length > 0 };
+      colunasFaltando: faltam, colunasIgnoradas: sobram, copiaAnterior: add.length > 0 && !grande, semCopia: grande };
   }
   props.deleteProperty('UP_' + id);
   limparCache();
@@ -2419,13 +2463,22 @@ function dadosConcluir(req) {
 function verificaAba_(chave) {
   try {
     const sh = abaDados_(chave); if (!sh) return null;
-    const ctx = loadContext_(), tb = readTable_(sh, { fracCodes: ctx.codeToFrac }), c = tb.columns;
+    const grande = chave === 'OPERACOES';   // centenas de milhares de linhas: só o cabeçalho
+    const ctx = loadContext_(), tb = readTable_(sh, { fracCodes: ctx.codeToFrac, maxRows: grande ? 1 : 0 }), c = tb.columns;
     const rec = Object.keys(c).filter(k => c[k] >= 0).map(k => k + ' = ' + tb.headers[c[k]]);
     const avisos = [];
     if ((chave === 'DADOS_STV' || chave === 'IFRV') && !((c.lat >= 0 && c.lng >= 0) || c.coord >= 0) && !(c.rodovia >= 0 && c.km >= 0)) avisos.push('Sem colunas de localização (Latitude/Longitude ou Coordenadas).');
     if ((chave === 'DADOS_STV' || chave === 'IFRV') && c.data < 0) avisos.push('Sem coluna de data: os modelos de previsão precisam dela.');
+    if (chave === 'OPERACOES') {
+      const t2 = readTable_(sh, { maxRows: 1, extra: OPER_EXTRA }), xc = t2.extraCols;
+      Object.keys(xc).filter(k => xc[k] >= 0).forEach(k => rec.push(k + ' = ' + t2.headers[xc[k]]));
+      if (!((c.lat >= 0 && c.lng >= 0) || c.coord >= 0)) avisos.push('Sem Latitude/Longitude: as operações não podem ser comparadas no mapa.');
+      if (c.data < 0) avisos.push('Sem coluna de data.');
+      if (xc.minutos < 0) avisos.push('Sem coluna de duração (Minutos): cada operação conta 1 h.');
+      if (xc.qtd < 0) avisos.push('Sem coluna de efetivo (qtd_bpmrv): cada operação conta 2 policiais.');
+    }
     if (chave === 'PLANO_RODOVIARIO' && (c.rodovia < 0 || c.ini < 0 || c.fim < 0)) avisos.push('Faltam as colunas Rodovia, Início e Fim.');
-    return { linhas: tb.rows.length, reconhecidas: rec, avisos: avisos };
+    return { linhas: grande ? Math.max(0, sh.getLastRow() - tb.headerRow) : tb.rows.length, reconhecidas: rec, avisos: avisos };
   } catch (e) { return { erro: String(e.message || e) }; }
 }
 /** Desfaz o último envio da aba (volta a cópia anterior). */
@@ -2652,4 +2705,152 @@ function desvioFinalizar_(lv, trilhaT, t0) {
   const rel = relatorioDesvio_(trilhaT, t0 || lv.desvio.desde);
   gestaoLock_(() => { const p = propLer_().find(x => x.id === lv.desvio.prop); if (!p) return;
     p.relatorio_json = JSON.stringify(rel).slice(0, 45000); p.status = 'desvio concluído'; propGravar_(p); });
+}
+
+
+/* ======================================================================= */
+/*  Operações × demanda: onde e quando o efetivo atuou (RAT/POG/BOS da aba */
+/*  OPERACOES) comparado com onde e quando os acidentes e crimes ocorrem.  */
+/* ======================================================================= */
+
+/** Aba de operações: nomes aceitos ou, na falta, a exportação "tb_ocorrencias..." do Armazém/REDS. */
+function operSheet_(ss) {
+  const sh = findSheet_(ss, CFG.OPER_SHEETS);
+  if (sh) return sh;
+  return ss.getSheets().find(s => !/^_/.test(s.getName()) && /^tb ?_?ocorrencias|^operac|^rat\b/.test(key_(s.getName()).replace(/_/g, ' '))) || null;
+}
+/** Colunas próprias das operações (além das reconhecidas por readTable_). */
+const OPER_EXTRA = {
+  minutos: /^minutos$|^duracao|tempo (em )?min|^min(utos)? (de )?(operacao|atividade)/,
+  qtd: /^qtd|^quantidade (de )?(policiais|militares|efetivo)|^efetivo( empregado)?$|^policiais$/,
+  tipoRel: /tipo (de )?relatorio/,
+  natCod: /^natureza (principal )?codigo$|^codigo (da )?natureza$|^natureza cod$/,
+  natDesc: /^natureza (principal )?descricao$|^descricao (da )?natureza$|^natureza$/,
+  opNome: /^nome (da )?operacao$|^operacao descricao$|^operacao$/
+};
+/**
+ * Categoria do registro: 0 = operação/ação preventiva (RAT, operações, palestras), 1 = fiscalização/autuação
+ * (infrações de trânsito, flagrantes da fiscalização), 2 = atendimento (acidentes, crimes, BOS e demais).
+ */
+function operCat_(tipoRel, cod, desc) {
+  const t = key_(tipoRel), c = String(cod || '').toUpperCase().trim(), d = key_(desc);
+  if (t === 'rat' || /^opera/.test(d) || /^Q/.test(c)) return 0;
+  if (/^T[1-9]/.test(c) || /^(aplicacao|dirig|conduz|permitir)/.test(d)) return 1;
+  return 2;
+}
+/**
+ * Operações da seleção agregadas (sem nomes de militares), no período p.ini–p.fim (dias desde 1970, horário local):
+ *  cel: células de ~1 km [lat, lng] (centro de massa do esforço);
+ *  esp: [célula, unidade, categoria, registros, homem-hora] — onde;
+ *  esT: [célula, tipo de operação, registros, homem-hora] — onde, por tipo (só operações; tipos menores em "Outras");
+ *  hor / sem: [unidade, categoria, hora (0–23) ou dia da semana (0 = dom), registros, homem-hora] — quando;
+ *  tip: [tipo, categoria, registros, homem-hora]; fora: [unidade, categoria, município, registros, homem-hora].
+ * Filtra pela fração que REGISTROU a operação (o comportamento do efetivo da fração), marcando o que foi feito fora dos seus municípios.
+ */
+function operacoesAnalise(p) {
+  p = p || {};
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), sh = operSheet_(ss);
+  if (!sh) return { aba: false, motivo: 'Não há aba de operações (OPERACOES). O administrador pode enviá-la em Gestão ▸ Dados (exportação RAT/POG/BOS, a "tb_ocorrencias").' };
+  const sel = { rpm: selectedKey_(p.rpm), cia: selectedKey_(p.cia), pelotao: selectedKey_(p.pelotao), grupamento: selectedKey_(p.grupamento), cidade: selectedKey_(p.cidade) };
+  const ini = finite_(p.ini), fim = finite_(p.fim);
+  const ck = 'oper_' + digest_(JSON.stringify([sh.getSheetId(), sh.getLastRow(), sh.getLastColumn(), sel, ini, fim]));
+  const hit = cacheGet_(ck) || operCacheLer_(ss, ck);
+  if (hit) { cacheSet_(ck, hit, 21600); return hit; }
+  const ctx = cacheGet_('ctx') || loadContext_(), tz = ss.getSpreadsheetTimeZone();
+  const tb = readTable_(sh, { fracCodes: ctx.codeToFrac, extra: OPER_EXTRA }), col = tb.columns, x = tb.extraCols;
+  const fracFilter = !!(sel.cia || sel.pelotao || sel.grupamento);
+  const out = { aba: true, nome: sh.getName(), linhas: tb.rows.length, usados: 0, semLocal: 0, semData: 0, foraSelecao: 0, foraPeriodo: 0,
+    colunas: Object.keys(x).filter(k => x[k] >= 0).map(k => k + '=' + tb.headers[x[k]]), temDuracao: x.minutos >= 0, temEfetivo: x.qtd >= 0,
+    dIni: null, dFim: null, cel: [], esp: [], esT: [], hor: [], sem: [], tip: [], fora: [], unid: [], tipos: [] };
+  if (!((col.lat >= 0 && col.lng >= 0) || col.coord >= 0)) { out.motivo = 'A aba ' + sh.getName() + ' não tem Latitude/Longitude.'; return out; }
+  const recs = [], mUn = {}, mTp = {}, mCel = {}, cel = [], hhTipo = {};
+  const idx = (arr, map, v) => { let i = map[v]; if (i === undefined) { i = map[v] = arr.length; arr.push(v); } return i; };
+  tb.rows.forEach(r => {
+    let lat = null, lng = null;
+    if (col.lat >= 0 && col.lng >= 0) { lat = coord_(r[col.lat], 90); lng = coord_(r[col.lng], 180); }
+    else { const c = splitCoord_(r[col.coord]); lat = c[0]; lng = c[1]; }
+    if (lat === null || lng === null || (lat === 0 && lng === 0)) { out.semLocal++; return; }
+    const d = col.data >= 0 ? parseDate_(r[col.data]) : null;
+    if (!d) { out.semData++; return; }
+    const ds = Utilities.formatDate(new Date(d), tz, 'yyyy-MM-dd'), dp = ds.split('-').map(Number), dia = Math.floor(Date.UTC(dp[0], dp[1] - 1, dp[2]) / 864e5);
+    if ((ini !== null && dia < ini) || (fim !== null && dia > fim)) { out.foraPeriodo++; return; }
+    const v = rowOwn_(r, tb, ctx), city = v.cidade ? ctx.cities[key_(v.cidade)] : null;
+    const rpm = v.rpm || (city ? city.rpm || city.rpmFrac : '') || '';
+    if (sel.rpm && key_(rpm) !== sel.rpm) { out.foraSelecao++; return; }
+    if (sel.cidade && key_(v.cidade) !== sel.cidade) { out.foraSelecao++; return; }
+    const own = FRAC.some(t => v[t]) ? { cia: v.cia, pelotao: v.pelotao, grupamento: v.grupamento } : null;
+    const autor = own || candidates_(v, city)[0] || null;   // sem unidade no registro: a fração do município
+    if (fracFilter && !(autor && matchFrac_(autor, sel))) { out.foraSelecao++; return; }
+    const cat = operCat_(x.tipoRel >= 0 ? r[x.tipoRel] : '', x.natCod >= 0 ? r[x.natCod] : '', x.natDesc >= 0 ? r[x.natDesc] : '');
+    let tipo = x.natDesc >= 0 ? String(r[x.natDesc] || '').trim() : '';
+    if (!tipo && x.opNome >= 0) tipo = String(r[x.opNome] || '').trim();
+    tipo = titleCase_(tipo.toLowerCase().replace(/\s+/g, ' ')).slice(0, 70) || 'Não informado';
+    let min = x.minutos >= 0 ? number_(r[x.minutos]) : null;
+    if (!(min > 0)) min = cat === 0 ? 60 : 30;   // sem duração (ou inválida): 1 h por operação, 30 min pelos demais
+    min = Math.min(min, 720);
+    let q = x.qtd >= 0 ? number_(r[x.qtd]) : null;
+    if (!(q >= 1)) q = 2;
+    q = Math.min(q, 20);
+    const hh = min * q / 60;
+    let hora = col.hora >= 0 ? getHour_(r[col.hora], tz) : null;
+    if (hora === null) hora = Number(Utilities.formatDate(new Date(d), tz, 'H'));
+    const ck2 = lat.toFixed(2) + ',' + lng.toFixed(2);
+    let ci = mCel[ck2];
+    if (ci === undefined) { ci = mCel[ck2] = cel.length; cel.push([0, 0, 0]); }
+    cel[ci][0] += lat * hh; cel[ci][1] += lng * hh; cel[ci][2] += hh;
+    const naArea = !fracFilter || !city || Object.keys(city.fracs).some(k => matchFrac_(city.fracs[k], sel));
+    const ui = idx(out.unid, mUn, autor ? fracLabel_(autor) || 'Sem unidade' : 'Sem unidade');
+    if (cat === 0) hhTipo[tipo] = (hhTipo[tipo] || 0) + hh;
+    recs.push([ci, ui, cat, tipo, (new Date(Date.UTC(dp[0], dp[1] - 1, dp[2]))).getUTCDay(), hora, hh, naArea ? '' : (v.cidade || '?')]);
+    if (out.dIni === null || dia < out.dIni) out.dIni = dia;
+    if (out.dFim === null || dia > out.dFim) out.dFim = dia;
+    out.usados++;
+  });
+  // Tipos de operação com mapa próprio: os 15 de maior esforço; os demais somados em "Outras".
+  const topT = Object.keys(hhTipo).sort((a, b) => hhTipo[b] - hhTipo[a]).slice(0, 15);
+  const add = (m, k, hh) => { const e = m[k] || (m[k] = [0, 0]); e[0]++; e[1] += hh; };
+  const esp = {}, esT = {}, hor = {}, sem = {}, tip = {}, fora = {};
+  recs.forEach(a => {
+    const ti = idx(out.tipos, mTp, a[3]);
+    add(esp, a[0] + ',' + a[1] + ',' + a[2], a[6]);
+    if (a[2] === 0) add(esT, a[0] + ',' + (topT.indexOf(a[3]) >= 0 ? ti : -1), a[6]);
+    add(hor, a[1] + ',' + a[2] + ',' + a[5], a[6]);
+    add(sem, a[1] + ',' + a[2] + ',' + a[4], a[6]);
+    add(tip, ti + ',' + a[2], a[6]);
+    if (a[7]) add(fora, a[1] + ',' + a[2] + ',' + a[7], a[6]);
+  });
+  const flat = m => Object.keys(m).map(k => k.split(',').map(Number).concat([m[k][0], round_(m[k][1], 1)]));
+  out.cel = cel.map(c => [round_(c[0] / (c[2] || 1), 3), round_(c[1] / (c[2] || 1), 3)]);
+  out.esp = flat(esp); out.esT = flat(esT); out.hor = flat(hor); out.sem = flat(sem); out.tip = flat(tip);
+  out.fora = Object.keys(fora).map(k => { const a = k.split(','); return [Number(a[0]), Number(a[1]), a.slice(2).join(','), fora[k][0], round_(fora[k][1], 1)]; });
+  cacheSet_(ck, out, 21600);
+  operCacheGravar_(ss, ck, out);
+  return out;
+}
+/**
+ * Resultado de cada seleção guardado na aba oculta _CACHE_OPER (chave, data, JSON em blocos de 45 mil caracteres):
+ * só a primeira consulta de cada fração lê a base inteira. A chave muda quando a aba de operações muda de tamanho.
+ */
+const OPER_CACHE = '_CACHE_OPER';
+function operCacheLer_(ss, ck) {
+  try {
+    const sh = ss.getSheetByName(OPER_CACHE); if (!sh || sh.getLastRow() < 1) return null;
+    const keys = sh.getRange(1, 1, sh.getLastRow(), 1).getValues();
+    for (let i = 0; i < keys.length; i++) if (keys[i][0] === ck) {
+      const row = sh.getRange(i + 1, 1, 1, sh.getLastColumn()).getValues()[0];
+      return JSON.parse(row.slice(2).join(''));
+    }
+  } catch (e) { /* cache é só otimização */ }
+  return null;
+}
+function operCacheGravar_(ss, ck, obj) {
+  try {
+    let sh = ss.getSheetByName(OPER_CACHE);
+    if (!sh) { sh = ss.insertSheet(OPER_CACHE); sh.hideSheet(); }
+    const json = JSON.stringify(obj), partes = [];
+    for (let i = 0; i < json.length; i += 45000) partes.push("'" + json.substr(i, 45000));   // apóstrofo: o bloco fica como texto (não vira número/fórmula)
+    if (partes.length > 60) return;
+    if (sh.getLastRow() >= 300) sh.deleteRows(1, 100);   // mantém as consultas mais recentes
+    sh.appendRow([ck, new Date()].concat(partes));
+  } catch (e) { /* cache é só otimização */ }
 }
