@@ -129,6 +129,16 @@
     .nota-pond{font-size:.68rem;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:4px 7px;margin-top:2px}.nota-pond[hidden]{display:none}
     .checks label.off{opacity:.55}
     table.efx{font-size:.7rem;border-collapse:collapse;width:100%}table.efx td,table.efx th{white-space:normal;max-width:none;vertical-align:top;padding:4px 6px}
+    .badge-prop{display:inline-block;min-width:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:#dc2626;color:#fff;font-size:.66rem;font-weight:800;line-height:18px;text-align:center}.badge-prop[hidden]{display:none}
+    .menu-btn .badge-prop{margin-left:auto}
+    .prop-toast{position:absolute;top:10px;right:10px;z-index:1200;max-width:min(460px,calc(100% - 20px));background:#1e293b;color:#fff;border-radius:10px;padding:10px 34px 10px 12px;font-size:.78rem;box-shadow:0 6px 24px #0007;border-left:5px solid #f59e0b}
+    .prop-toast[hidden]{display:none}.prop-toast button{margin:6px 6px 0 0;border:0;border-radius:6px;background:var(--gold);color:#111827;font-weight:800;padding:5px 10px;cursor:pointer}.prop-toast .x{position:absolute;top:4px;right:4px;background:none;color:#fff;margin:0}
+    .ordem-modal{position:fixed;inset:0;background:#0009;z-index:3000;display:flex;align-items:center;justify-content:center;padding:16px}
+    .ordem-box{background:#fff;border-radius:14px;max-width:480px;width:100%;padding:18px;border-top:6px solid #f59e0b;font-size:.9rem;box-shadow:0 12px 40px #0008}.ordem-box h3{margin:0 0 8px;color:#92400e}
+    .ordem-box .btn-sm{font-size:.85rem;padding:10px 12px}
+    .ordem-troca{display:grid;gap:3px;margin:8px 0;padding:8px;border-radius:8px;background:#f8fafc;font-size:.78rem}.ordem-troca div:first-child{color:#b91c1c}.ordem-troca div:last-child{color:#15803d}
+    .ordem-icon{background:#16a34a;color:#fff;border:3px solid #fff;border-radius:50%;font:900 16px/24px Arial,sans-serif;text-align:center;box-shadow:0 0 0 4px #16a34a66}
+    .desvio-icon{background:#b45309;color:#fff;border:2px solid #fff;border-radius:6px;font:800 10px/18px Arial,sans-serif;text-align:center}
     .stale-bar{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:470;background:#fef3c7;color:#78350f;border:2px solid #f59e0b;border-radius:10px;padding:8px 12px;font-size:.78rem;box-shadow:0 4px 14px #0004;max-width:min(620px,calc(100% - 120px))}
     .stale-bar[hidden]{display:none}.stale-bar button{margin-left:6px;border:0;border-radius:6px;background:#b45309;color:#fff;font-weight:800;padding:4px 10px;cursor:pointer}
     .btn-action.pulse{animation:pulseBtn 1.2s ease-in-out infinite;box-shadow:0 0 0 3px #f59e0b}
@@ -253,7 +263,7 @@
       <button class="menu-btn only-gestor" type="button" data-tab="rodovias"><span class="icon">🛣</span><span class="label">Rodovias</span></button>
       <button class="menu-btn only-gestor" type="button" data-tab="modelo"><span class="icon">🧠</span><span class="label">Modelo</span></button>
       <button class="menu-btn only-gestor" type="button" data-tab="alertas"><span class="icon">⚠</span><span class="label">Alertas</span></button>
-      <button class="menu-btn" type="button" data-tab="gestao"><span class="icon">🛡</span><span class="label">Gestão</span></button>
+      <button class="menu-btn" type="button" data-tab="gestao"><span class="icon">🛡</span><span class="label">Gestão</span><span class="badge-prop" hidden></span></button>
       <a class="menu-btn menu-link" id="lnkTutorial" href="#" target="_blank" rel="noopener" hidden><span class="icon">📘</span><span class="label">Tutorial</span></a>
     </nav>
   </aside>
@@ -359,6 +369,7 @@
       <div id="map" aria-label="Mapa de pontos preditivos"></div>
       <div class="welcome only-usuario" id="welcome"><b>📋 Cartão programa</b><br>1. Escolha a sua <b>Cia</b> (e, se quiser, pelotão, grupamento, município e horário).<br>2. Clique em <b>Gerar cartão programa</b>.<br><small>A rota do dia aparece no mapa e no cartão. <b>Gestores</b>: entrem em <b>🛡 Gestão</b> para ver todas as opções (predição, síntese, rodovias, modelo, alertas e variáveis).</small></div>
       <div class="stale-bar" id="staleBar" hidden></div>
+      <div class="prop-toast only-gestor" id="propToast" hidden></div>
       <div class="preview-bar" id="previewBar" hidden>👁 Ambiente do efetivo (visualização) <button type="button" onclick="gVoltarGestao()">↩ Voltar à Gestão</button></div>
       <section class="insight only-gestor" id="insight" aria-label="Síntese da fração">
         <header id="insightHead"><span id="insightTitle">Síntese da área</span><span>▾</span></header>
@@ -1869,7 +1880,7 @@
       run('gestaoLogin', {usuario:u, senha:s}).then(r => {
         loading(false);
         if (!r.ok) { GEST.status = undefined; return gMsg(esc(r.motivo)); }
-        GEST.token = r.token; GEST.user = r; GEST.msg = ''; gStore(r.token); GEST.preview = false; aplicarModo();
+        GEST.token = r.token; GEST.user = r; GEST.msg = ''; gStore(r.token); GEST.preview = false; aplicarModo(); propVigiar();
         GEST.view = r.trocarSenha ? 'senha' : 'planos'; gLoadPlanos();
       }).catch(err => { loading(false); gMsg(esc(err.message||err)); });
     }
@@ -1884,7 +1895,7 @@
     function gRestore() {
       let tok = null; try { tok = sessionStorage.getItem('rpGest'); } catch (e) {}
       if (!tok) return;
-      run('gestaoSessao', tok).then(r => { if (!r.ok) return gStore(null); GEST.token = tok; GEST.user = r; GEST.view = r.trocarSenha ? 'senha' : 'planos'; aplicarModo(); gLoadPlanos(); }).catch(()=>{});
+      run('gestaoSessao', tok).then(r => { if (!r.ok) return gStore(null); GEST.token = tok; GEST.user = r; GEST.view = r.trocarSenha ? 'senha' : 'planos'; aplicarModo(); gLoadPlanos(); propVigiar(); }).catch(()=>{});
     }
     function gSenha(ev) {
       ev.preventDefault();
@@ -2132,13 +2143,14 @@
       if (GEST.view === 'senha') return h + msg + '<h4>'+(u.trocarSenha?'Primeiro acesso: troque a senha provisória':'Trocar senha')+'</h4><form class="g-form" onsubmit="gSenha(event)">'+
         '<label>Senha atual<input id="gAtual" type="password" autocomplete="current-password" required></label><label>Nova senha (mín. 6)<input id="gNova" type="password" autocomplete="new-password" minlength="6" required></label>'+
         '<label>Confirmar nova senha<input id="gConf" type="password" autocomplete="new-password" required></label><div class="btn-row"><button class="btn-sm" type="submit">Salvar</button>'+(u.trocarSenha?'':'<button class="btn-sm ghost" type="button" onclick="GEST.view=\'planos\';gRender()">Voltar</button>')+'</div></form>';
-      h += '<div class="g-nav">'+[['planos','Planos'],['editar', GEST.edit ? (GEST.edit.id?'Editando':'Novo plano') : '＋ Novo'],['acomp','Acompanhar'],['audit','Auditoria'],['calib','Calibração']].concat(adm?[['dados','Dados'],['gestores','Gestores']]:[]).map(([k,l]) =>
-        '<button type="button" class="'+(GEST.view===k?'on':'')+'" onclick="'+(k==='editar'&&!GEST.edit?'gNovo()':k==='gestores'?'GEST.view=\'gestores\';gLoadGestores()':k==='acomp'?'gAcomp()':k==='audit'?'gAudit()':k==='calib'?'gCalib()':k==='dados'?'gDados()':'GEST.view=\''+k+'\';gRender()')+'">'+l+'</button>').join('')+'</div>'+msg;
+      h += '<div class="g-nav">'+[['planos','Planos'],['editar', GEST.edit ? (GEST.edit.id?'Editando':'Novo plano') : '＋ Novo'],['propostas','Propostas'],['acomp','Acompanhar'],['audit','Auditoria'],['calib','Calibração']].concat(adm?[['dados','Dados'],['gestores','Gestores']]:[]).map(([k,l]) =>
+        '<button type="button" class="'+(GEST.view===k?'on':'')+'" onclick="'+(k==='editar'&&!GEST.edit?'gNovo()':k==='gestores'?'GEST.view=\'gestores\';gLoadGestores()':k==='propostas'?'gPropostas()':k==='acomp'?'gAcomp()':k==='audit'?'gAudit()':k==='calib'?'gCalib()':k==='dados'?'gDados()':'GEST.view=\''+k+'\';gRender()')+'">'+l+(k==='propostas'?' <span class="badge-prop" hidden></span>':'')+'</button>').join('')+'</div>'+msg;
       if (GEST.view === 'editar' && GEST.edit) return h + editorHtml();
       if (GEST.view === 'gestores' && adm) return h + gestoresHtml();
       if (GEST.view === 'acomp') return h + acompHtml();
       if (GEST.view === 'audit') return h + auditHtml();
       if (GEST.view === 'calib') return h + calibHtml();
+      if (GEST.view === 'propostas') return h + propostasHtml();
       if (GEST.view === 'dados') return h + dadosHtml();
       return h + planosHtml();
     }
@@ -2283,7 +2295,7 @@
       const par = exPlano(), sel = selection();
       loading(true, 'Registrando o início do patrulhamento...');
       run('execIniciar', Object.assign({}, sel, { viatura, responsavel: resp, fonte: ROUTE.gestor ? 'gestor' : 'sistema', planoId: ROUTE.gestor ? ROUTE.gestor.id : '',
-        titulo: ROUTE.gestor ? ROUTE.gestor.titulo : 'Rota preditiva do sistema', paradas: par })).then(r => {
+        titulo: ROUTE.gestor ? ROUTE.gestor.titulo : 'Rota preditiva do sistema', paradas: par }, contextoMonitor())).then(r => {
         loading(false);
         if (!r || !r.ok) return alert('Não foi possível iniciar: '+(r && r.motivo || 'sem resposta'));
         EXS = { id: r.id, viatura, resp, t0: Date.now(), data: r.data, area: RESULT ? RESULT.area : '', titulo: ROUTE.gestor ? ROUTE.gestor.titulo : 'Rota preditiva do sistema',
@@ -2309,6 +2321,7 @@
       if (acc > 250) { EXS.pos = [lat, lng, Math.round(acc), now]; return; }   // leitura imprecisa: só mostra
       if (EXS.pos && EXS.pos[2] <= 250) { const d = hav([EXS.pos[0], EXS.pos[1]], p); if (d > 30 && d < 5000) EXS.km += d/1000; }
       EXS.pos = [lat, lng, Math.round(acc), now];
+      exPontoDesvio(lat, lng);
       const tr = EXS.trilha, u = tr[tr.length-1];
       if (!u || now - u[2] >= 180000 || hav([u[0],u[1]], p) >= 1000) { tr.push([+lat.toFixed(5), +lng.toFixed(5), now]); if (tr.length > 240) EXS.trilha = tr.filter((x,i) => i % 2 === 0 || i === tr.length-1); }
       exSave();
@@ -2396,7 +2409,8 @@
       const mudou = JSON.stringify(payload.paradas) !== EXS.ultEnv;
       if (fim || mudou) payload.trilha = encPoly(EXS.trilha.concat(EXS.pos ? [[EXS.pos[0], EXS.pos[1]]] : []));
       if (fim) payload.fim = true;
-      return run('execAtualizar', payload).then(r => { if (r && r.ok && EXS) { EXS.pend = false; EXS.ultEnv = JSON.stringify(payload.paradas); exSave(); } })
+      if (fim && EXS.desvio) payload.trilhaT = EXS.trilhaT || [];
+      return run('execAtualizar', payload).then(r => { if (r && r.ok && EXS) { EXS.pend = false; EXS.ultEnv = JSON.stringify(payload.paradas); exSave(); if (r.ordem && !fim) exOrdem(r.ordem); } })
         .catch(() => { if (EXS) { EXS.pend = true; exSave(); } });   // sem sinal: reenvia no próximo ciclo
     }
     function exEncerrar() {
@@ -2463,7 +2477,7 @@
         guia += '<div class="ex-guia '+cls+'">'+msg+'</div>';
       } else guia += '<div class="ex-guia adi">✅ Todos os pontos foram visitados. Encerre o patrulhamento.</div>';
       const semGps = !EXS.pos || now - EXS.pos[3] > 180000;
-      return '<div class="ex-box on"><div class="ex-top"><b>Patrulhamento em andamento</b><span>'+esc(EXS.viatura)+' · desde '+hhmm(EXS.t0)+'</span></div>'+
+      return '<div class="ex-box on">'+desvioHtml()+'<div class="ex-top"><b>Patrulhamento em andamento</b><span>'+esc(EXS.viatura)+' · desde '+hhmm(EXS.t0)+'</span></div>'+
         '<div class="ex-bar"><i style="width:'+Math.round(100*ok/n)+'%"></i></div><small>'+ok+' de '+n+' cumprido(s)'+(par?' · '+par+' parcial(is)':'')+' · '+fmt(EXS.km,1)+' km'+
         (semGps ? ' · <b style="color:#b91c1c">sem GPS recente</b>' : ' · GPS ±'+EXS.pos[2]+' m')+(EXS.pend ? ' · <b>sem sinal: dados guardados, reenvio automático</b>' : '')+'</small>'+guia+
         EXS.paradas.map((q,i) => '<div class="ex-pt"><div class="num ex-'+q.st+'">'+(i+1)+'</div><div><b>'+esc(q.n)+'</b> '+exChip(q.st)+'<br><small>'+exParadaTxt(q)+'</small></div><div class="ex-act">'+
@@ -2488,8 +2502,140 @@
       try { EXS = JSON.parse(localStorage.getItem('rpExec') || 'null'); } catch (e) { EXS = null; }
       if (EXS && Date.now() - EXS.t0 > 18*3600e3) { EXS = null; exSave(); }   // patrulhamento esquecido aberto
       exReenviarPendente();
-      if (EXS) { exStart(); exEnviar(); openPanel('rota'); }
+      if (EXS) { exStart(); exEnviar(); openPanel('rota'); if (EXS.ordem && !EXS.ordem.resp) { const o = EXS.ordem; EXS.ordem = null; exOrdem(o); } }
     }
+    /* =====================================================================
+     * Rota dinâmica: contexto enviado ao monitor, ordem de mudança para o efetivo,
+     * desvio acompanhado e propostas/relatórios na gestão
+     * ===================================================================== */
+    /** Pontos previstos da área (risco base, sensibilidade à chuva, região) para o monitor do servidor reavaliar a rota. */
+    function contextoMonitor() {
+      const lista = [].concat(PLAN && PLAN.postos ? PLAN.postos : [], PRED.slice(0, 40)), vistos = [];
+      const cand = [];
+      lista.forEach(c => {
+        if (cand.length >= 40 || vistos.some(v => hav(v, [c.lat, c.lng]) < 800)) return; vistos.push([c.lat, c.lng]);
+        const cv = chuvaDoPonto(c), i0 = (c.members || [])[0];
+        cand.push({ n: c.kind === 'posto' ? c.nome : (placeTxt(c) || 'Ponto previsto'), la: +c.lat.toFixed(5), lo: +c.lng.toFixed(5),
+          b: +(c.e30 != null ? c.e30 : (c.valor || c.escore/100 || 0.1)).toFixed(3), rr: cv ? +cv.rr.toFixed(2) : 1, r: ML.reg && i0 != null ? Math.max(0, ML.reg.of[i0]) : 0 });
+      });
+      return { cand, regs: ML.reg ? ML.reg.centers.slice(0, 8).map(z => [+z.la.toFixed(3), +z.lo.toFixed(3)]) : [] };
+    }
+    /** Ordem de mudança de rota aprovada pela gestão: tela de aviso para o efetivo. */
+    function exOrdem(o) {
+      if (!EXS || !o || (EXS.ordem && EXS.ordem.prop === o.prop)) return;
+      EXS.ordem = o; exSave();
+      try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch (e) {}
+      const d = document.createElement('div'); d.className = 'ordem-modal'; d.id = 'ordemModal';
+      d.innerHTML = '<div class="ordem-box"><h3>⚠ Mudança de rota aprovada pela gestão</h3>'+
+        '<p>'+esc(o.motivo)+'</p>'+(o.obs ? '<p><b>Gestão ('+esc(o.por||'')+'):</b> '+esc(o.obs)+'</p>' : '')+
+        '<div class="ordem-troca"><div>Sai: <b>'+esc(o.sai ? o.sai.n : '')+'</b></div><div>Entra: <b>'+esc(o.entra.n)+'</b></div></div>'+
+        '<div class="btn-row"><button class="btn-sm gm" type="button" onclick="exResponder(true)">✔ Seguir a nova rota</button>'+
+        '<button class="btn-sm ghost" type="button" onclick="exResponder(false)">Seguir outro trajeto (justificar)</button></div></div>';
+      document.body.appendChild(d);
+      L_exec.addLayer(L.marker([o.entra.la, o.entra.lo], {zIndexOffset:1200, icon:L.divIcon({className:'ordem-icon', html:'★', iconSize:[30,30]})}).bindTooltip('Novo ponto: '+esc(o.entra.n)));
+      map.setView([o.entra.la, o.entra.lo], Math.max(map.getZoom(), 11));
+    }
+    function exResponder(aceita) {
+      const o = EXS && EXS.ordem; if (!o) return;
+      let just = '';
+      if (!aceita) { just = prompt('Descreva por que vai seguir outro trajeto (ex.: apoio a ocorrência, viatura baixada, determinação do COPOM). O trajeto será acompanhado e um relatório irá para a gestão:') || '';
+        if (just.trim().length < 10) return alert('A justificativa precisa ter pelo menos 10 caracteres.'); }
+      loading(true, 'Enviando resposta à gestão...');
+      run('execResponderOrdem', { id: EXS.id, prop: o.prop, aceita, justificativa: just.trim() }).then(r => {
+        loading(false);
+        if (!r || !r.ok) return alert('Não foi possível responder: '+(r && r.motivo || 'sem resposta'));
+        const m = $('ordemModal'); if (m) m.remove();
+        o.resp = aceita ? 'aceita' : 'recusada';
+        if (aceita && r.nova && EXS.paradas[r.idx]) {
+          const q = EXS.paradas[r.idx], nova = Object.assign({}, q, { n: r.nova.n, la: r.nova.la, lo: r.nova.lo, tp: 'o', hi: '', hf: '', st: 'pend', c: '', s: '', d: 0, m: '', mud: true });
+          const c = exConselho(); nova.pcT = c && c.eta ? c.eta : Date.now() + 30*60000; nova.pc = hhmm(nova.pcT);
+          EXS.paradas[r.idx] = nova;
+        }
+        if (!aceita) { EXS.desvio = { prop: o.prop, t0: Date.now(), just: just.trim() }; EXS.trilhaT = []; if (EXS.pos) exPontoDesvio(EXS.pos[0], EXS.pos[1]); }
+        exSave(); exDesenhar(); exEnviar(); renderPanel(); openPanel('rota');
+      }).catch(err => { loading(false); alert('Sem conexão para responder ('+(err && err.message || err)+'). Tente de novo.'); });
+    }
+    /** Durante o desvio, o trajeto é registrado em detalhe (a cada 30 s ou 150 m), com o horário, para o relatório. */
+    function exPontoDesvio(lat, lng) {
+      if (!EXS || !EXS.desvio) return;
+      const t = EXS.trilhaT, u = t[t.length-1], min = (Date.now() - EXS.desvio.t0) / 60000;
+      if (u && min - u[2] < 0.5 && hav([u[0], u[1]], [lat, lng]) < 150) return;
+      t.push([+lat.toFixed(5), +lng.toFixed(5), +min.toFixed(2)]);
+      if (t.length > 2800) EXS.trilhaT = t.filter((x, i) => i % 2 === 0 || i === t.length - 1);
+    }
+    function desvioHtml() {
+      if (!EXS || !EXS.desvio) return '';
+      return '<div class="ex-guia atr">🧭 <b>Desvio justificado em andamento</b>: o trajeto completo está sendo registrado (paradas e tempo em cada uma) e um relatório irá para a gestão ao encerrar.<br><small>Justificativa: '+esc(EXS.desvio.just)+'</small></div>';
+    }
+
+    /* ---------- gestão: propostas de mudança de rota e relatórios de desvio ---------- */
+    let PROPS = null, PROP_T = null, PROP_VISTAS = new Set();
+    function gPropostas() {
+      GEST.view = 'propostas'; gRender();
+      gCall('propostasListar', GEST.token).then(r => { PROPS = r; if (GEST.view === 'propostas') gRender(); }).catch(err => gMsg(esc(err.message||err)));
+    }
+    /** Aviso para o gestor logado: consulta a cada minuto se há proposta pendente ou relatório de desvio novo. */
+    function propVigiar() {
+      clearInterval(PROP_T);
+      if (!GEST.token) return;
+      const ver = () => {
+        if (!GEST.token) return clearInterval(PROP_T);
+        run('propostasPendentes', GEST.token).then(r => {
+          if (!r) return;
+          const n = (r.n || 0) + (r.relatorios || 0);
+          document.querySelectorAll('.badge-prop').forEach(b => { b.textContent = n || ''; b.hidden = !n; });
+          if (r.ultima && !PROP_VISTAS.has(r.ultima.id)) {
+            PROP_VISTAS.add(r.ultima.id);
+            const t = $('propToast');
+            t.innerHTML = '🔔 <b>Proposta de mudança de rota</b> — 🚓 '+esc(r.ultima.viatura)+': '+esc(r.ultima.motivo)+' <button type="button" onclick="this.parentElement.hidden=true;openPanel(\'gestao\');gPropostas()">Ver e decidir</button><button type="button" class="x" onclick="this.parentElement.hidden=true">✕</button>';
+            t.hidden = false;
+            try { navigator.vibrate && navigator.vibrate(200); } catch (e) {}
+          }
+          if (GEST.view === 'propostas' && tab === 'gestao' && PROPS && (PROPS.pendentes || 0) !== (r.n || 0)) gPropostas();
+        }).catch(() => {});
+      };
+      ver(); PROP_T = setInterval(ver, 60000);
+    }
+    function propDecidir(id, aprovar) {
+      const obs = aprovar ? (prompt('Orientação para a viatura (opcional):') || '') : (prompt('Motivo da recusa (opcional):') || '');
+      loading(true, 'Registrando a decisão...');
+      gCall('propostaDecidir', { token: GEST.token, id, aprovar, obs }).then(r => { loading(false); if (!r.ok) gMsg(esc(r.motivo)); else gMsg(aprovar ? 'Aprovada: a viatura será avisada no próximo envio (até 3 min).' : 'Proposta recusada.', true); gPropostas(); propVigiar(); })
+        .catch(err => { loading(false); gMsg(esc(err.message||err)); });
+    }
+    function propVer(id) {
+      const p = PROPS && PROPS.propostas.find(x => x.id === id); if (!p) return;
+      L_exec.clearLayers(); const pj = p.proposta || {}, pts = [];
+      (pj.paradas || []).forEach((q, i) => { pts.push([q.la, q.lo]); L.marker([q.la, q.lo], {icon:L.divIcon({className:'ex-icon ex-'+(q.st||'pend'), html:String(i+1), iconSize:[24,24]})}).bindTooltip(esc(q.n)).addTo(L_exec); });
+      if (pj.sai) { pts.push([pj.sai.la, pj.sai.lo]); L.circleMarker([pj.sai.la, pj.sai.lo], {radius:16, color:'#dc2626', weight:3, fill:false}).bindTooltip('Sai: '+esc(pj.sai.n)).addTo(L_exec); }
+      if (pj.entra) { pts.push([pj.entra.la, pj.entra.lo]); L.marker([pj.entra.la, pj.entra.lo], {zIndexOffset:1200, icon:L.divIcon({className:'ordem-icon', html:'★', iconSize:[30,30]})}).bindTooltip('Entra: '+esc(pj.entra.n)).addTo(L_exec); }
+      if (pj.pos) { pts.push([pj.pos[0], pj.pos[1]]); L.marker([pj.pos[0], pj.pos[1]], {icon:L.divIcon({className:'ex-car', html:'🚓', iconSize:[26,26]})}).bindTooltip('Viatura quando a proposta foi feita').addTo(L_exec); }
+      const rel = p.relatorio;
+      if (rel && rel.trilha && rel.trilha.length > 1) { L.polyline(rel.trilha.map(x => [x[0], x[1]]), {color:'#b45309', weight:4}).bindTooltip('Trajeto do desvio').addTo(L_exec); rel.trilha.forEach(x => pts.push([x[0], x[1]]));
+        rel.paradas.forEach((s, i) => L.marker([s.la, s.lo], {icon:L.divIcon({className:'desvio-icon', html:'D'+(i+1), iconSize:[28,22]})}).bindTooltip('Parada '+(i+1)+': '+s.chegada+'–'+s.saida+' ('+s.min+' min)').addTo(L_exec)); }
+      if (pts.length) map.fitBounds(L.latLngBounds(pts).pad(0.25), {maxZoom:13});
+      if (isPhone()) $('panel').classList.remove('open');
+    }
+    function propVisto(id) { gCall('propostaVisto', { token: GEST.token, id, obs: prompt('Observação sobre o relatório (opcional):') || '' }).then(() => { gPropostas(); propVigiar(); }).catch(err => gMsg(esc(err.message||err))); }
+    const PROP_ST = { pendente:['prog','aguardando decisão'], aprovada:['vig','aprovada'], recusada:['fim','recusada'], expirada:['fim','expirada'],
+      cumprindo:['vig','viatura seguindo a nova rota'], 'em desvio':['pausado','desvio justificado'], 'desvio concluído':['pausado','relatório de desvio'] };
+    function propostasHtml() {
+      if (!PROPS) return '<p class="muted">Carregando…</p>';
+      const ps = PROPS.propostas;
+      let h = '<h4>Propostas de mudança de rota</h4><p class="muted" style="font-size:.7rem">A cada 15 min o sistema reavalia as viaturas em patrulhamento: chuva prevista nas próximas 3 h onde ela comprovadamente aumenta os registros, e alertas na via (bloqueio, interdição, acidente) junto de paradas pendentes. Se aprovada, a viatura recebe o aviso e segue a nova rota ou justifica outro trajeto, que é acompanhado e gera relatório.</p>';
+      if (!ps.length) return h + '<p class="muted">Nenhuma proposta nos últimos 7 dias.</p>';
+      return h + ps.map(p => { const st = PROP_ST[p.status] || ['', p.status], pj = p.proposta || {}, rel = p.relatorio;
+        return '<div class="g-plan'+(p.status === 'pendente' ? ' sel' : '')+'"><div class="g-plan-top"><b>'+(p.gatilho === 'chuva' ? '🌧' : '⛔')+' 🚓 '+esc(p.viatura)+' · '+esc(String(p.criado).slice(11))+'</b><span class="g-st '+st[0]+'">'+st[1]+'</span></div>'+
+          '<small>'+esc(p.responsavel)+' · '+esc(escopoTxt(p))+'</small><br>'+esc(p.motivo)+
+          '<div class="ordem-troca"><div>Sai: <b>'+esc(pj.sai ? pj.sai.n : '')+'</b></div><div>Entra: <b>'+esc(pj.entra ? pj.entra.n : '')+'</b></div></div>'+
+          (p.decididoPor ? '<small>Decisão: '+esc(p.decididoPor)+' às '+esc(String(p.decididoEm).slice(11))+(p.obs ? ' — '+esc(p.obs) : '')+'</small><br>' : '')+
+          (p.resposta ? '<small>Viatura: <b>'+esc(p.resposta)+'</b>'+(p.justificativa ? ' — “'+esc(p.justificativa)+'”' : '')+'</small><br>' : '')+
+          (rel ? '<div class="g-box"><b>Relatório do desvio</b> · '+esc(rel.inicio)+'–'+esc(rel.fim)+' · '+fmt(rel.km,1)+' km · '+minTxt(rel.minutos)+'<br>'+
+            (rel.paradas.length ? rel.paradas.map((s,i) => 'D'+(i+1)+': '+s.chegada+'–'+s.saida+' (<b>'+minTxt(s.min)+'</b>)').join(' · ') : 'Sem paradas de 5 min ou mais.')+'</div>' : '')+
+          '<div class="btn-row"><button class="btn-sm ghost" type="button" onclick="propVer(\''+p.id+'\')">Ver no mapa</button>'+
+          (p.status === 'pendente' ? '<button class="btn-sm gm" type="button" onclick="propDecidir(\''+p.id+'\',true)">✔ Aprovar</button><button class="btn-sm ghost danger" type="button" onclick="propDecidir(\''+p.id+'\',false)">Recusar</button>' : '')+
+          (p.status === 'desvio concluído' && !p.obs ? '<button class="btn-sm" type="button" onclick="propVisto(\''+p.id+'\')">Marcar relatório como lido</button>' : '')+'</div></div>'; }).join('');
+    }
+
     /* ---------- gestão: calibração do plano rodoviário ---------- */
     let CAL = null, CAL_T = null;
     const CAL_EST = { rodando:['🔄','Calibrando agora'], agendada:['⏱','Agendada (continua sozinha)'], 'aguardando cota':['⏸','Aguardando a cota diária do Google'],

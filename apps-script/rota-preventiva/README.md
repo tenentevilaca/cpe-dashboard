@@ -26,6 +26,9 @@ As colunas são achadas pelo cabeçalho ou pelo conteúdo. RPM e Cia só aceitam
 ("01ª RPM", "03ª Cia PMRv"); valores como "Sim/Não", "#######" e "#N/A" são ignorados.
 
 ## Funcionalidades
+- **Rota dinâmica**: monitor a cada 15 min (chuva prevista em trechos sensíveis à chuva; alertas na via) propõe troca de parada;
+  a gestão aprova em Gestão ▸ Propostas (aviso com selo); o efetivo segue a nova rota ou justifica outro trajeto, acompanhado
+  em detalhe, com relatório de desvio (trajeto, paradas, tempo em cada) para a gestão. Aba oculta `_PROPOSTAS`.
 - **Gestão ▸ Dados** (admin): envio de Excel/CSV para DADOS_STV, IFRV, PLANO_RODOVIARIO, VOLUME_TRAFEGO, ARTICULACAO, ANEXO_A
   ou BLOQUEIOS; acrescentar sem duplicar (nº da ocorrência) ou substituir; verificação das colunas; desfazer.
 - **Gestão ▸ Calibração**: progresso, trechos para corrigir (CSV), início em segundo plano; a cota diária do Google não

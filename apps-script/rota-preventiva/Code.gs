@@ -2097,10 +2097,15 @@ function execIniciar(d) {
   gestaoLock_(() => execAppend_(execSheet_(), row));
   const now = Date.now();
   const live = { id: id, v: viatura, r: resp, cia: row.cia, pelotao: row.pelotao, grupamento: row.grupamento, cidade: row.cidade, fonte: row.fonte,
-    titulo: row.titulo, data: row.data, inicio: row.inicio, t0: now, t: now, idxT: now, pos: null, atraso: null, km: 0, paradas: paradas };
+    titulo: row.titulo, data: row.data, inicio: row.inicio, t0: now, t: now, idxT: now, pos: null, atraso: null, km: 0, paradas: paradas,
+    // contexto para o monitor da rota dinâmica: pontos previstos da área (risco base, sensibilidade à chuva, região) e centros das regiões
+    cand: (d.cand || []).slice(0, 40).map(c => ({ n: limpa_(c.n, 80), la: round_(Number(c.la), 5), lo: round_(Number(c.lo), 5), b: Math.max(0, Number(c.b) || 0),
+      rr: Math.max(0.5, Math.min(4, Number(c.rr) || 1)), r: Math.max(0, Math.min(9, Math.round(Number(c.r) || 0))) })).filter(c => isFinite(c.la) && isFinite(c.lo)),
+    regs: (d.regs || []).slice(0, 8).map(p => [round_(Number(p[0]), 3), round_(Number(p[1]), 3)]).filter(p => isFinite(p[0]) && isFinite(p[1])) };
   CacheService.getScriptCache().put('live_' + id, JSON.stringify(live), EXEC.LIVE_S);
   liveIndex_(id, true);
   instalarArquivamento_();
+  instalarMonitor_();
   return { ok: true, id: id, data: row.data, inicio: row.inicio };
 }
 
@@ -2128,7 +2133,7 @@ function execAtualizar(d) {
     live.t = now; live.atraso = atraso; live.km = km;
     if (d.pos && isFinite(Number(d.pos[0])) && isFinite(Number(d.pos[1]))) live.pos = [round_(Number(d.pos[0]), 5), round_(Number(d.pos[1]), 5), Math.round(Number(d.pos[2]) || 0)];
     st.forEach((x, i) => { if (live.paradas[i]) Object.assign(live.paradas[i], validaParada_(live.paradas[i], Object.assign({}, x))); });
-    if (d.fim) live.fim = true;
+    if (d.fim) { live.fim = true; if (live.desvio) desvioFinalizar_(live, d.trilhaT, live.desvio.desde); }
     const refresh = !d.fim && now - (live.idxT || live.t0) > 3600e3;
     if (refresh) live.idxT = now;
     cache.put('live_' + id, JSON.stringify(live), EXEC.LIVE_S);
@@ -2155,7 +2160,9 @@ function execAtualizar(d) {
     cache.put('sig_' + id, sig, EXEC.LIVE_S);
   }
   if (d.fim) liveIndex_(id, false);
-  return { ok: true };
+  // mudança de rota aprovada pela gestão e ainda não respondida pelo efetivo
+  if (live && live.ordem && !live.ordem.resp && !d.fim) return { ok: true, ordem: live.ordem };
+  return { ok: true, desvio: !!(live && live.desvio && !d.fim) };
 }
 
 /** Patrulhamentos em andamento na área do gestor (posição ao vivo, cumprimento, atraso). */
@@ -2433,4 +2440,216 @@ function dadosDesfazer(req) {
   bk.setName(nome); bk.showSheet();
   limparCache();
   return { ok: true };
+}
+
+
+/* ======================================================================= */
+/*  Rota dinâmica: o monitor reavalia as viaturas em patrulhamento, propõe */
+/*  mudança à gestão; aprovada, o efetivo segue a nova rota ou justifica   */
+/*  outro trajeto (desvio acompanhado, com relatório para a gestão).       */
+/* ======================================================================= */
+const PROP = {
+  SHEET: '_PROPOSTAS',
+  COLS: ['id', 'criado_em', 'exec_id', 'viatura', 'responsavel', 'cia', 'pelotao', 'grupamento', 'cidade', 'gatilho', 'motivo', 'proposta_json',
+         'status', 'decidido_por', 'decidido_em', 'obs_gestao', 'resposta', 'justificativa', 'respondido_em', 'relatorio_json', 'atualizado'],
+  INTERVALO_MIN: 15,       // o monitor roda a cada 15 minutos
+  RAIO_KM: 15,             // só propõe pontos a até 15 km da viatura
+  GANHO: 1.3,              // o ponto novo precisa ter risco ≥ 1,3× o da parada que sai
+  CHUVA_P: 0.5,            // probabilidade de chuva (próximas 3 h) para considerar "vai chover"
+  RESFRIAR_MIN: 60,        // depois de uma decisão, espera 60 min antes de propor de novo à mesma viatura
+  EXPIRA_MIN: 45           // proposta não decidida em 45 min expira (a situação já mudou)
+};
+function propSheet_() { return gestaoSheet_(PROP.SHEET, PROP.COLS); }
+function propLer_() { return gestaoLer_(PROP.SHEET, PROP.COLS); }
+function propGravar_(o) { o.atualizado = agora_(); gestaoGravar_(PROP.SHEET, PROP.COLS, o); }
+function liveGet_(id) { try { return JSON.parse(CacheService.getScriptCache().get('live_' + id) || 'null'); } catch (e) { return null; } }
+function livePut_(lv) { CacheService.getScriptCache().put('live_' + lv.id, JSON.stringify(lv), EXEC.LIVE_S); }
+function liveTodos_() {
+  const cache = CacheService.getScriptCache();
+  let list = []; try { list = JSON.parse(cache.get('live_idx') || '[]'); } catch (e) { list = []; }
+  const keys = list.map(x => 'live_' + x[0]), got = keys.length ? cache.getAll(keys) : {};
+  return keys.map(k => { try { return JSON.parse(got[k] || 'null'); } catch (e) { return null; } }).filter(v => v && !v.fim);
+}
+function instalarMonitor_() {
+  const cache = CacheService.getScriptCache();
+  if (cache.get('mon_ok')) return;
+  try {
+    if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'monitorarRotas'))
+      ScriptApp.newTrigger('monitorarRotas').timeBased().everyMinutes(PROP.INTERVALO_MIN).create();
+    cache.put('mon_ok', '1', 21600);
+  } catch (e) { /* sem permissão de gatilho */ }
+}
+/** Probabilidade máxima de chuva nas próximas 3 h para cada ponto [lat, lng] (Open-Meteo, cache de 15 min). */
+function chuvaProxima_(pts) {
+  const cache = CacheService.getScriptCache(), out = {}, faltam = [];
+  pts.forEach(p => { const k = 'chv_' + p[0].toFixed(2) + '_' + p[1].toFixed(2), v = cache.get(k); if (v !== null) out[k] = Number(v); else faltam.push([k, p]); });
+  if (faltam.length) {
+    try {
+      const res = UrlFetchApp.fetchAll(faltam.map(f => ({ url: 'https://api.open-meteo.com/v1/forecast?latitude=' + f[1][0].toFixed(3) + '&longitude=' + f[1][1].toFixed(3) +
+        '&hourly=precipitation_probability,precipitation&forecast_hours=3&timezone=auto', muteHttpExceptions: true })));
+      res.forEach((r, i) => {
+        let p = 0;
+        try { const j = JSON.parse(r.getContentText()), h = j.hourly || {}, pr = h.precipitation_probability || [], mm = h.precipitation || [];
+          for (let k = 0; k < 3; k++) p = Math.max(p, pr[k] != null ? pr[k] / 100 : 0, mm[k] >= 0.5 ? 0.9 : 0); } catch (e) { p = 0; }
+        out[faltam[i][0]] = p; cache.put(faltam[i][0], String(p), 900);
+      });
+    } catch (e) { faltam.forEach(f => { out[f[0]] = 0; }); }
+  }
+  return pts.map(p => out['chv_' + p[0].toFixed(2) + '_' + p[1].toFixed(2)] || 0);
+}
+/**
+ * Monitor (gatilho a cada 15 min). Para cada viatura em patrulhamento:
+ *  - chuva: se vai chover (próximas 3 h) onde há trechos que comprovadamente têm mais registros com chuva, perto da
+ *    viatura e fora da rota, propõe trocar a parada pendente de menor risco por esse trecho;
+ *  - bloqueio/interdição/acidente na via (aba BLOQUEIOS ou Waze) junto de uma parada pendente: propõe trocá-la.
+ * Uma proposta por viatura por vez; a gestão decide em Gestão ▸ Propostas.
+ */
+function monitorarRotas() {
+  const vivos = liveTodos_().filter(v => v.pos && Date.now() - v.t < 30 * 60000 && (v.cand || []).length);
+  if (!vivos.length) return { propostas: 0 };
+  const existentes = propLer_(), agoraMs = Date.now();
+  // propostas vencidas
+  existentes.filter(p => p.status === 'pendente' && agoraMs - Date.parse(String(p.criado_em).replace(' ', 'T') + ':00') > PROP.EXPIRA_MIN * 60000)
+    .forEach(p => { p.status = 'expirada'; propGravar_(p); });
+  let alertas = []; try { alertas = (getAlertasVia(null).alertas || []).filter(a => /interdi|bloqu|acidente|obra|estrangul/i.test(a.tipo || '')); } catch (e) { alertas = []; }
+  let n = 0;
+  vivos.forEach(v => {
+    const minhas = existentes.filter(p => p.exec_id === v.id);
+    if (minhas.some(p => p.status === 'pendente') || (v.ordem && !v.ordem.resp)) return;
+    const ultima = minhas.map(p => Date.parse(String(p.decidido_em || p.criado_em).replace(' ', 'T') + ':00')).filter(isFinite).sort().pop();
+    if (ultima && agoraMs - ultima < PROP.RESFRIAR_MIN * 60000) return;
+    const pend = v.paradas.map((q, i) => Object.assign({ idx: i }, q)).filter(q => q.st === 'pend');
+    if (!pend.length) return;
+    const chuva = chuvaProxima_((v.regs || []).length ? v.regs : [v.pos]);
+    const pReg = r => chuva[Math.max(0, Math.min(chuva.length - 1, r || 0))] || 0;
+    const risco = c => c.b * (1 + pReg(c.r) * ((c.rr || 1) - 1));
+    const perto = (a, b, m) => distM_([a.la, a.lo], [b.la, b.lo]) <= m;
+    // risco atual de cada parada pendente (pelo candidato mais próximo; sem candidato, a mediana)
+    const med = v.cand.map(c => c.b).sort((a, b) => a - b)[Math.floor(v.cand.length / 2)] || 1;
+    pend.forEach(q => { const c = v.cand.filter(c => perto(c, q, 600)).sort((a, b) => risco(b) - risco(a))[0]; q.risco = c ? risco(c) : med; q.cand = c || null; });
+    const naRota = c => v.paradas.some(q => perto(c, q, 1500));
+    const livres = v.cand.filter(c => !naRota(c) && distM_([c.la, c.lo], [v.pos[0], v.pos[1]]) <= PROP.RAIO_KM * 1000).sort((a, b) => risco(b) - risco(a));
+    let prop = null;
+    // 1) bloqueio na via junto de uma parada pendente
+    for (const q of pend) {
+      const a = alertas.find(a => distM_([a.lat, a.lng], [q.la, q.lo]) <= 500);
+      if (a && livres[0]) { prop = { gatilho: 'bloqueio', motivo: 'Alerta na via (' + a.tipo + ') a ' + Math.round(distM_([a.lat, a.lng], [q.la, q.lo])) + ' m de “' + q.n + '”' + (a.desc ? ' (' + a.desc + ')' : '') + '.', sai: q, entra: livres[0] }; break; }
+    }
+    // 2) chuva: trecho sensível à chuva, perto e fora da rota, bem mais arriscado agora que a parada mais fraca
+    if (!prop && livres.length) {
+      const c = livres[0], fraca = pend.slice().sort((a, b) => a.risco - b.risco)[0], p = pReg(c.r);
+      if (p >= PROP.CHUVA_P && (c.rr || 1) >= 1.3 && risco(c) >= PROP.GANHO * fraca.risco)
+        prop = { gatilho: 'chuva', motivo: 'Chuva prevista nas próximas 3 h (' + Math.round(p * 100) + '%) em “' + c.n + '”, onde há ' + c.rr.toFixed(1) + '× mais registros com chuva. ' +
+          'Risco agora ' + (risco(c) / Math.max(1e-6, fraca.risco)).toFixed(1) + '× o de “' + fraca.n + '”.', sai: fraca, entra: c };
+    }
+    if (!prop) return;
+    const o = { id: Utilities.getUuid().replace(/-/g, '').slice(0, 10), criado_em: agora_(), exec_id: v.id, viatura: v.v, responsavel: v.r, cia: v.cia, pelotao: v.pelotao,
+      grupamento: v.grupamento, cidade: v.cidade, gatilho: prop.gatilho, motivo: prop.motivo, status: 'pendente',
+      proposta_json: JSON.stringify({ sai: { idx: prop.sai.idx, n: prop.sai.n, la: prop.sai.la, lo: prop.sai.lo, hi: prop.sai.hi || '', hf: prop.sai.hf || '' },
+        entra: { n: prop.entra.n, la: prop.entra.la, lo: prop.entra.lo, rr: prop.entra.rr || 1, b: prop.entra.b },
+        pos: v.pos, paradas: v.paradas.map(q => ({ n: q.n, la: q.la, lo: q.lo, st: q.st })) }) };
+    gestaoLock_(() => propGravar_(o));
+    n++;
+  });
+  return { propostas: n };
+}
+
+/* ---------- gestão ---------- */
+function propPublica_(p) {
+  let pj = {}, rel = null; try { pj = JSON.parse(p.proposta_json || '{}'); } catch (e) {} try { rel = p.relatorio_json ? JSON.parse(p.relatorio_json) : null; } catch (e) {}
+  return { id: p.id, criado: p.criado_em, exec: p.exec_id, viatura: p.viatura, responsavel: p.responsavel, cia: p.cia, pelotao: p.pelotao, grupamento: p.grupamento,
+    cidade: p.cidade, gatilho: p.gatilho, motivo: p.motivo, proposta: pj, status: p.status, decididoPor: p.decidido_por, decididoEm: p.decidido_em, obs: p.obs_gestao,
+    resposta: p.resposta, justificativa: p.justificativa, respondidoEm: p.respondido_em, relatorio: rel };
+}
+/** Propostas da área do gestor: pendentes primeiro, depois as dos últimos 7 dias. */
+function propostasListar(token) {
+  const s = sessao_(token), lim = Utilities.formatDate(new Date(Date.now() - 7 * 864e5), SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone(), 'yyyy-MM-dd');
+  const ps = propLer_().filter(p => dentro_(s.escopo, p) && (p.status === 'pendente' || String(p.criado_em) >= lim)).map(propPublica_);
+  ps.sort((a, b) => (a.status === 'pendente' ? 0 : 1) - (b.status === 'pendente' ? 0 : 1) || (a.criado < b.criado ? 1 : -1));
+  return { agora: agora_(), propostas: ps.slice(0, 200), pendentes: ps.filter(p => p.status === 'pendente').length };
+}
+/** Leve, para o aviso na tela do gestor (consultado a cada minuto). */
+function propostasPendentes(token) {
+  const s = sessao_(token), ps = propLer_().filter(p => p.status === 'pendente' && dentro_(s.escopo, p));
+  const desvios = propLer_().filter(p => p.status === 'desvio concluído' && dentro_(s.escopo, p) && !p.obs_gestao).length;
+  return { n: ps.length, ultima: ps.length ? propPublica_(ps[ps.length - 1]) : null, relatorios: desvios };
+}
+function propostaDecidir(req) {
+  req = req || {};
+  const s = sessao_(req.token);
+  return gestaoLock_(() => {
+    const p = propLer_().find(x => x.id === req.id);
+    if (!p || !dentro_(s.escopo, p)) return { ok: false, motivo: 'Proposta não encontrada.' };
+    if (p.status !== 'pendente') return { ok: false, motivo: 'Esta proposta já foi ' + p.status + '.' };
+    const lv = liveGet_(p.exec_id);
+    if (req.aprovar && (!lv || lv.fim)) { p.status = 'expirada'; propGravar_(p); return { ok: false, motivo: 'O patrulhamento já foi encerrado.' }; }
+    p.status = req.aprovar ? 'aprovada' : 'recusada'; p.decidido_por = s.nome; p.decidido_em = agora_(); p.obs_gestao = limpa_(req.obs, 300);
+    propGravar_(p);
+    if (req.aprovar) { let pj = {}; try { pj = JSON.parse(p.proposta_json); } catch (e) {}
+      lv.ordem = { prop: p.id, motivo: p.motivo, obs: p.obs_gestao, por: s.nome, sai: pj.sai, entra: pj.entra }; livePut_(lv); }
+    return { ok: true };
+  });
+}
+/** Gestor marca o relatório de desvio como lido (com observação opcional). */
+function propostaVisto(req) {
+  req = req || {};
+  const s = sessao_(req.token);
+  return gestaoLock_(() => { const p = propLer_().find(x => x.id === req.id); if (!p || !dentro_(s.escopo, p)) return { ok: false };
+    p.obs_gestao = limpa_(req.obs, 300) || ('lido por ' + s.nome); propGravar_(p); return { ok: true }; });
+}
+
+/* ---------- efetivo ---------- */
+/**
+ * Resposta do efetivo à mudança aprovada: aceita (a parada é trocada) ou segue outro trajeto com justificativa
+ * (o desvio passa a ser registrado em detalhe e gera relatório para a gestão no encerramento).
+ */
+function execResponderOrdem(d) {
+  d = d || {};
+  const id = execId_(d.id), lv = liveGet_(id);
+  if (!lv || !lv.ordem || lv.ordem.prop !== d.prop) return { ok: false, motivo: 'Não há mudança de rota pendente.' };
+  const aceita = !!d.aceita, just = limpa_(d.justificativa, 500);
+  if (!aceita && just.length < 10) return { ok: false, motivo: 'Descreva a justificativa (mínimo 10 caracteres).' };
+  const o = lv.ordem; o.resp = aceita ? 'aceita' : 'recusada';
+  let nova = null;
+  if (aceita && o.sai && lv.paradas[o.sai.idx] && lv.paradas[o.sai.idx].st === 'pend') {
+    nova = { n: limpa_(o.entra.n, 80), la: round_(Number(o.entra.la), 5), lo: round_(Number(o.entra.lo), 5), tp: 'o', hi: '', hf: '',
+      pm: lv.paradas[o.sai.idx].pm || 30, pc: '', st: 'pend', c: '', s: '', d: 0, m: '', mud: o.prop };
+    lv.paradas[o.sai.idx] = nova;
+    gestaoLock_(() => { const sh = execSheet_(), r = execRow_(sh, id); if (!r) return;
+      const ob = execObj_(sh.getRange(r, 1, 1, EXEC.COLS.length).getValues()[0]); let ps = []; try { ps = JSON.parse(ob.paradas || '[]'); } catch (e) {}
+      if (ps[o.sai.idx]) { ps[o.sai.idx] = Object.assign({ antes: ps[o.sai.idx].n }, nova); ob.paradas = JSON.stringify(ps); ob.atualizado = agora_();
+        sh.getRange(r, 1, 1, EXEC.COLS.length).setNumberFormat('@').setValues([EXEC.COLS.map(c => ob[c] == null ? '' : String(ob[c]))]); } });
+  }
+  if (!aceita) lv.desvio = { prop: o.prop, desde: Date.now() };
+  livePut_(lv);
+  gestaoLock_(() => { const p = propLer_().find(x => x.id === o.prop); if (!p) return;
+    p.resposta = aceita ? 'aceita' : 'desvio justificado'; p.justificativa = just; p.respondido_em = agora_(); p.status = aceita ? 'cumprindo' : 'em desvio'; propGravar_(p); });
+  return { ok: true, nova: nova, idx: o.sai ? o.sai.idx : null };
+}
+/**
+ * Relatório do desvio a partir do trajeto registrado (pontos com hora): paradas = permanência ≥ 5 min num raio de 150 m.
+ * trilhaT: [[lat, lng, minutosDesdeOInício], ...]
+ */
+function relatorioDesvio_(trilhaT, t0) {
+  const pts = (trilhaT || []).filter(p => isFinite(p[0]) && isFinite(p[1]) && isFinite(p[2])).slice(0, 3000);
+  let km = 0; for (let i = 1; i < pts.length; i++) { const d = distM_(pts[i - 1], pts[i]); if (d < 5000) km += d; }
+  const paradas = []; let i = 0;
+  while (i < pts.length) {
+    let j = i; while (j + 1 < pts.length && distM_(pts[i], pts[j + 1]) <= 150) j++;
+    const dur = pts[j][2] - pts[i][2];
+    if (dur >= 5) { const sl = pts.slice(i, j + 1); paradas.push({ la: round_(sl.reduce((a, p) => a + p[0], 0) / sl.length, 5), lo: round_(sl.reduce((a, p) => a + p[1], 0) / sl.length, 5),
+      chegada: hhmmOf_(t0 + pts[i][2] * 60000), saida: hhmmOf_(t0 + pts[j][2] * 60000), min: Math.round(dur) }); i = j + 1; }
+    else i++;
+  }
+  const dur = pts.length ? pts[pts.length - 1][2] - pts[0][2] : 0;
+  return { km: round_(km / 1000, 1), minutos: Math.round(dur), inicio: pts.length ? hhmmOf_(t0 + pts[0][2] * 60000) : '', fim: pts.length ? hhmmOf_(t0 + pts[pts.length - 1][2] * 60000) : '',
+    paradas: paradas.slice(0, 60), trilha: pts.filter((p, k) => k % Math.max(1, Math.ceil(pts.length / 800)) === 0).map(p => [round_(p[0], 5), round_(p[1], 5), Math.round(p[2])]) };
+}
+function hhmmOf_(ms) { return Utilities.formatDate(new Date(ms), SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone(), 'HH:mm'); }
+/** Chamada no encerramento: grava o relatório do desvio e o envia à gestão (Propostas). */
+function desvioFinalizar_(lv, trilhaT, t0) {
+  if (!lv || !lv.desvio) return;
+  const rel = relatorioDesvio_(trilhaT, t0 || lv.desvio.desde);
+  gestaoLock_(() => { const p = propLer_().find(x => x.id === lv.desvio.prop); if (!p) return;
+    p.relatorio_json = JSON.stringify(rel).slice(0, 45000); p.status = 'desvio concluído'; propGravar_(p); });
 }
