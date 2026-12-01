@@ -440,34 +440,54 @@ function planoCache_() {
  * pede ao Google o traçado viário entre eles e confere o comprimento com Fim − Início.
  * Roda por até ~4,5 min e agenda a continuação sozinha. Execute pelo editor (ou pelo botão no app).
  */
+/** Erro de cota diária do Google (o trecho não falhou de verdade: tenta de novo mais tarde). */
+function isQuota_(msg) { return /too many times|quota|OVER_QUERY_LIMIT|limit exceeded|excedid|cota/i.test(String(msg || '')); }
+function calibEstado_(o) {
+  const p = PropertiesService.getScriptProperties();
+  if (o) p.setProperty('CALIB_ESTADO', JSON.stringify(Object.assign({}, calibEstado_(), o)));
+  try { return JSON.parse(p.getProperty('CALIB_ESTADO') || '{}'); } catch (e) { return {}; }
+}
+function agendarCalib_(ms) {
+  try {
+    ScriptApp.getProjectTriggers().filter(tr => tr.getHandlerFunction() === 'calibrarPlanoRodoviario').forEach(tr => ScriptApp.deleteTrigger(tr));
+    if (ms) ScriptApp.newTrigger('calibrarPlanoRodoviario').timeBased().after(ms).create();
+    return true;
+  } catch (e) { return false; }   // sem permissão de gatilho: basta executar de novo
+}
 function calibrarPlanoRodoviario(refazer) {
   const t0 = Date.now(), ss = SpreadsheetApp.getActiveSpreadsheet();
+  const est0 = calibEstado_();
+  if (est0.estado === 'rodando' && t0 - (est0.desdeMs || 0) < 330000) return Object.assign({ ok: false, motivo: 'A calibração já está em andamento.' }, est0);
+  calibEstado_({ estado: 'rodando', desde: agora_(), desdeMs: t0, msg: '' });
   const ctx = cacheGet_('ctx') || loadContext_();
   const rows = planoRows_(ss, ctx);
   if (!rows.length) return { ok: false, motivo: 'PLANO_RODOVIARIO sem colunas Rodovia, Início e Fim.' };
   const cache = planoCache_();
   if (!cache.sheet) return { ok: false, motivo: 'Sem permissão para criar a aba ' + CFG.PLANO_CACHE + '.' };
-  let feitos = 0, pendentes = 0;
+  let feitos = 0, pendentes = 0, cota = false;
   const seen = {};
   for (let i = 0; i < rows.length; i++) {
     const s = rows[i];
     if (seen[s.key]) continue; seen[s.key] = 1;
     const prev = cache.map[s.key];
-    if (prev && (prev.status === 'ok' || (refazer !== true && prev.status))) continue;
-    if (Date.now() - t0 > 270000) { pendentes++; continue; }
+    if (prev && !isQuota_(prev.status) && (prev.status === 'ok' || (refazer !== true && prev.status))) continue;
+    if (cota || Date.now() - t0 > 270000) { pendentes++; continue; }
     const res = calibrarTrecho_(s);
+    if (res.quota) { cota = true; pendentes++; continue; }   // cota do dia esgotada: não grava como falha
     const line = [s.key, s.rod, res.origem, res.status, res.razao, res.len, res.poly];
     if (cache.rowOf[s.key]) cache.sheet.getRange(cache.rowOf[s.key], 1, 1, 7).setValues([line]);
     else { cache.sheet.appendRow(line); cache.rowOf[s.key] = cache.sheet.getLastRow(); }
     feitos++;
   }
-  // Continua sozinho em 1 minuto se faltou tempo.
-  try {
-    ScriptApp.getProjectTriggers().filter(tr => tr.getHandlerFunction() === 'calibrarPlanoRodoviario').forEach(tr => ScriptApp.deleteTrigger(tr));
-    if (pendentes) ScriptApp.newTrigger('calibrarPlanoRodoviario').timeBased().after(60000).create();
-  } catch (e) { /* sem permissão de gatilho: basta executar de novo */ }
+  // Continua sozinho: em 1 minuto se faltou tempo; em 6 horas se a cota diária do Google acabou.
+  const espera = !pendentes ? 0 : cota ? 6 * 3600e3 : 60000;
+  const agendou = agendarCalib_(espera);
   const resumo = resumoCalibracao_(rows, planoCache_().map);
   resumo.feitosAgora = feitos; resumo.pendentes = pendentes;
+  const est = calibEstado_({ estado: !pendentes ? 'concluida' : !agendou ? 'parada' : cota ? 'aguardando cota' : 'agendada',
+    fim: agora_(), proxima: espera && agendou ? Utilities.formatDate(new Date(Date.now() + espera), ss.getSpreadsheetTimeZone(), 'dd/MM HH:mm') : '',
+    feitosUltima: feitos, msg: !agendou && pendentes ? 'Sem permissão para agendar a continuação: execute de novo.' : cota ? 'Cota diária de consultas do Google esgotada; retoma sozinho.' : '' });
+  resumo.estado = est.estado;
   Logger.log(JSON.stringify(resumo));
   return resumo;
 }
@@ -482,6 +502,7 @@ function calibrarTrecho_(s) {
       const q = [s.rod + ' ' + txt, txt].map(x => x + (s.mun ? ', ' + s.mun : '') + ', ' + CFG.UF + ', Brasil');
       for (let i = 0; i < q.length; i++) {
         const r = Maps.newGeocoder().setRegion('br').setLanguage('pt-BR').geocode(q[i]);
+        if (r.status === 'OVER_QUERY_LIMIT') throw new Error('OVER_QUERY_LIMIT');
         if (r.status === 'OK' && r.results.length) { const l = r.results[0].geometry.location; return [l.lat, l.lng]; }
       }
       return null;
@@ -491,13 +512,14 @@ function calibrarTrecho_(s) {
     if (!a || !b) { out.status = 'falha: início/fim não localizados'; return out; }
     const res = Maps.newDirectionFinder().setRegion('br').setMode(Maps.DirectionFinder.Mode.DRIVING)
       .setOrigin(a[0], a[1]).setDestination(b[0], b[1]).getDirections();
+    if (res && res.status === 'OVER_QUERY_LIMIT') throw new Error('OVER_QUERY_LIMIT');
     if (!res || res.status !== 'OK' || !res.routes.length) { out.status = 'falha: sem traçado (' + (res && res.status) + ')'; return out; }
     const rt = res.routes[0];
     const len = rt.legs.reduce((x, l) => x + l.distance.value, 0);
     const razao = len / (Math.abs(s.fim - s.ini) * 1000);
     out.len = len; out.razao = round_(razao, 2); out.poly = rt.overview_polyline.points;
     out.status = razao >= CFG.RAZAO_OK[0] && razao <= CFG.RAZAO_OK[1] ? 'ok' : 'revisar';
-  } catch (e) { out.status = 'falha: ' + (e.message || e); }
+  } catch (e) { out.status = 'falha: ' + (e.message || e); if (isQuota_(e.message || e)) out.quota = true; }
   return out;
 }
 
@@ -507,7 +529,7 @@ function resumoCalibracao_(rows, map) {
   rows.forEach(s => {
     if (seen[s.key]) return; seen[s.key] = 1; r.trechos++;
     const m = map[s.key];
-    if (!m || !m.status) r.semCalibrar++;
+    if (!m || !m.status || isQuota_(m.status)) r.semCalibrar++;
     else if (m.status === 'ok') r.ok++;
     else if (m.status === 'revisar') r.revisar++;
     else r.falha++;
@@ -1283,6 +1305,7 @@ function findStvTable_(ss, fracCodes) {
   ss.getSheets().forEach(sh => {
     if (named && sh.getSheetId() === named.getSheetId()) return;
     if (ifrv && sh.getSheetId() === ifrv.getSheetId()) return;   // furtos/roubos: fonte própria
+    if (/^_/.test(sh.getName())) return;                             // abas internas (cópias, cache)
     const head = readTable_(sh, { maxRows: 1 });
     if (!hasCoords(head)) return;
     if (!best || sh.getLastRow() > best.getLastRow()) best = sh;
@@ -2220,4 +2243,194 @@ function instalarArquivamento_() {
       ScriptApp.newTrigger('arquivarExecucoes').timeBased().onMonthDay(1).atHour(3).create();
     cache.put('arq_ok', '1', 21600);
   } catch (e) { /* sem permissão de gatilho: o menu da planilha continua disponível */ }
+}
+
+
+/* ======================================================================= */
+/*  Administração: calibração do plano rodoviário e atualização dos dados  */
+/* ======================================================================= */
+
+/** Situação da calibração: totais, estado do processo e trechos com problema (para corrigir na planilha). */
+function calibStatus(token) {
+  sessao_(token);
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), ctx = cacheGet_('ctx') || loadContext_();
+  const rows = planoRows_(ss, ctx);
+  if (!rows.length) return { ok: false, motivo: 'A aba PLANO_RODOVIARIO não foi encontrada ou não tem as colunas Rodovia, Início e Fim.' };
+  const map = planoCache_().map, resumo = resumoCalibracao_(rows, map), problemas = [], seen = {};
+  rows.forEach(s => {
+    if (seen[s.key]) return; seen[s.key] = 1;
+    const m = map[s.key];
+    if (m && m.status && m.status !== 'ok' && !isQuota_(m.status))
+      problemas.push({ rod: s.rod, ini: s.ini, fim: s.fim, mun: s.mun, fr: s.fr, di: s.di || '', df: s.df || '', status: m.status, razao: m.razao || '', origem: m.origem || '' });
+  });
+  const vistos = {}, unicos = rows.filter(s => !vistos[s.key] && (vistos[s.key] = 1));
+  const est = calibEstado_();
+  if (est.estado === 'rodando' && Date.now() - (est.desdeMs || 0) > 330000) est.estado = 'agendada';   // a execução anterior terminou sem registrar
+  return { ok: true, resumo: resumo, estado: est, problemas: problemas.slice(0, 600), totalProblemas: problemas.length,
+    comCoordenadas: unicos.filter(s => s.a && s.b).length, trechosUnicos: unicos.length };
+}
+/** Inicia (ou retoma) a calibração em segundo plano. refazerFalhas: tenta de novo os trechos que falharam. */
+function calibIniciar(req) {
+  req = req || {};
+  sessao_(req.token, true);
+  if (req.refazerFalhas) {
+    const c = planoCache_();
+    if (c.sheet) Object.keys(c.map).forEach(k => {
+      const st = c.map[k].status;
+      if (/^falha/.test(st) || (req.refazerRevisar && st === 'revisar')) c.sheet.getRange(c.rowOf[k], 4).setValue('');
+    });
+  }
+  const ok = agendarCalib_(1000);
+  calibEstado_({ estado: ok ? 'agendada' : 'parada', proxima: ok ? 'em ~1 min' : '',
+    msg: ok ? '' : 'Sem permissão para agendar: no editor do Apps Script, execute calibrarPlanoRodoviario uma vez e autorize.' });
+  return calibStatus(req.token);
+}
+
+/* ---------- envio de planilhas pelo administrador ---------- */
+const DADOS_ABAS = {
+  DADOS_STV: { nomes: CFG.STV_SHEETS, desc: 'Acidentes (base STV)' },
+  IFRV: { nomes: CFG.IFRV_SHEETS, desc: 'Furtos e roubos de veículos' },
+  PLANO_RODOVIARIO: { nomes: CFG.PLANO_SHEETS, desc: 'Plano rodoviário (trechos delegados)' },
+  VOLUME_TRAFEGO: { nomes: CFG.VOLUME_SHEETS, desc: 'Volume de tráfego (VMD)' },
+  ARTICULACAO: { nomes: CFG.ARTICULACAO_SHEETS, desc: 'Articulação das frações' },
+  ANEXO_A: { nomes: ['ANEXO_A', 'ANEXO A', 'Anexo A'], desc: 'Municípios × frações (ANEXO A)' },
+  BLOQUEIOS: { nomes: CFG.ALERT_SHEETS, desc: 'Bloqueios e alertas' }
+};
+const UP_MAX_LOTE = 10000;
+function abaDados_(chave) {
+  const d = DADOS_ABAS[chave]; if (!d) throw new Error('Aba de destino inválida.');
+  return findSheet_(SpreadsheetApp.getActiveSpreadsheet(), d.nomes);
+}
+/** Abas que o administrador pode atualizar, com o tamanho atual e se há cópia anterior para desfazer. */
+function dadosAbas(token) {
+  sessao_(token, true);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return Object.keys(DADOS_ABAS).map(k => {
+    const sh = abaDados_(k), bk = ss.getSheetByName('_ANTERIOR_' + k);
+    return { chave: k, desc: DADOS_ABAS[k].desc, existe: !!sh, nome: sh ? sh.getName() : k, linhas: sh ? Math.max(0, sh.getLastRow() - 1) : 0,
+      cabecalho: sh && sh.getLastRow() ? sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getDisplayValues()[0].filter(String) : [],
+      copiaAnterior: bk ? Math.max(0, bk.getLastRow() - 1) : null };
+  });
+}
+function upMeta_(id) {
+  const k = 'UP_' + String(id || '').replace(/[^a-f0-9]/g, '');
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(k) || 'null'); } catch (e) { return null; }
+}
+function upSheet_(id) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('_UP_' + String(id).replace(/[^a-f0-9]/g, ''));
+  if (!sh) throw new Error('Envio não encontrado (expirou?). Comece de novo.');
+  return sh;
+}
+/** Começa um envio: cria uma aba temporária oculta com o cabeçalho. */
+function dadosIniciar(req) {
+  req = req || {};
+  sessao_(req.token, true);
+  if (!DADOS_ABAS[req.aba]) return { ok: false, motivo: 'Aba de destino inválida.' };
+  const cab = (req.cabecalho || []).map(x => limpa_(x, 120));
+  if (!cab.length || cab.every(x => !x)) return { ok: false, motivo: 'O arquivo não tem cabeçalho (a primeira linha deve ter os nomes das colunas).' };
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  ss.getSheets().filter(s => /^_UP_/.test(s.getName())).forEach(s => ss.deleteSheet(s));   // envios abandonados
+  const id = Utilities.getUuid().replace(/-/g, '').slice(0, 10);
+  const sh = ss.insertSheet('_UP_' + id); sh.hideSheet();
+  sh.getRange(1, 1, 1, cab.length).setValues([cab]);
+  PropertiesService.getScriptProperties().setProperty('UP_' + id, JSON.stringify({ aba: req.aba, modo: req.modo === 'acrescentar' ? 'acrescentar' : 'substituir', cols: cab.length }));
+  return { ok: true, id: id };
+}
+/** Recebe um lote de linhas (até 10.000). */
+function dadosLote(req) {
+  req = req || {};
+  sessao_(req.token, true);
+  const meta = upMeta_(req.id);
+  if (!meta) return { ok: false, motivo: 'Envio não encontrado. Comece de novo.' };
+  const linhas = (req.linhas || []).slice(0, UP_MAX_LOTE).map(r => {
+    const o = new Array(meta.cols).fill('');
+    (r || []).slice(0, meta.cols).forEach((v, j) => { o[j] = v == null ? '' : typeof v === 'number' || typeof v === 'boolean' ? v : String(v).slice(0, 2000); });
+    return o;
+  }).filter(r => r.some(v => v !== ''));
+  if (!linhas.length) return { ok: true, recebidas: 0 };
+  const sh = upSheet_(req.id);
+  sh.getRange(sh.getLastRow() + 1, 1, linhas.length, meta.cols).setValues(linhas);
+  return { ok: true, recebidas: linhas.length };
+}
+/** Coluna que identifica o registro (nº da ocorrência / REDS), usada para não duplicar ao acrescentar. */
+function colChave_(h) {
+  return h.findIndex(x => {
+    const k = key_(x).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+    return /\b(ocorrencia|reds|boletim|protocolo)\b/.test(k) && !/data|hora|natureza|tipo|desc/.test(k) || k === 'id' || k === 'bo';
+  });
+}
+/** Conclui: substitui a aba (guardando a anterior para desfazer) ou acrescenta sem duplicar. */
+function dadosConcluir(req) {
+  req = req || {};
+  sessao_(req.token, true);
+  const props = PropertiesService.getScriptProperties(), id = String(req.id || '').replace(/[^a-f0-9]/g, '');
+  const meta = upMeta_(id);
+  if (!meta) return { ok: false, motivo: 'Envio não encontrado. Comece de novo.' };
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), up = upSheet_(id), alvo = abaDados_(meta.aba);
+  const recebidas = Math.max(0, up.getLastRow() - 1);
+  if (!recebidas) { ss.deleteSheet(up); props.deleteProperty('UP_' + id); return { ok: false, motivo: 'Nenhuma linha de dados no arquivo.' }; }
+  let out;
+  if (meta.modo === 'substituir' || !alvo || alvo.getLastRow() < 2) {
+    const nome = alvo ? alvo.getName() : meta.aba;
+    if (alvo) {
+      const velho = ss.getSheetByName('_ANTERIOR_' + meta.aba); if (velho) ss.deleteSheet(velho);
+      alvo.setName('_ANTERIOR_' + meta.aba); alvo.hideSheet();
+    }
+    up.setName(nome); up.showSheet();
+    out = { modo: 'substituir', linhas: recebidas, adicionadas: recebidas, duplicadas: 0, copiaAnterior: !!alvo };
+  } else {
+    // acrescentar: colunas casadas pelo nome do cabeçalho; ignora linhas já existentes (pelo nº da ocorrência, ou linha idêntica)
+    const hA = alvo.getRange(1, 1, 1, alvo.getLastColumn()).getDisplayValues()[0], hU = up.getRange(1, 1, 1, up.getLastColumn()).getDisplayValues()[0];
+    const nk = s => key_(s).replace(/[^a-z0-9]/g, '');
+    const mapa = hA.map(h => h ? hU.findIndex(u => nk(u) === nk(h)) : -1);
+    const faltam = hA.filter((h, j) => h && mapa[j] < 0), sobram = hU.filter(u => u && hA.every(h => nk(h) !== nk(u)));
+    if (mapa.filter(x => x >= 0).length < Math.max(2, Math.ceil(hA.filter(String).length / 2))) {
+      ss.deleteSheet(up); props.deleteProperty('UP_' + id);
+      return { ok: false, motivo: 'As colunas do arquivo não correspondem às da aba ' + alvo.getName() + '. Use "Substituir" ou ajuste o cabeçalho. Colunas da aba que faltam no arquivo: ' + faltam.slice(0, 10).join(', ') };
+    }
+    const ck = colChave_(hA), novas = up.getRange(2, 1, recebidas, up.getLastColumn()).getValues().map(r => mapa.map(j => j >= 0 ? r[j] : ''));
+    const assinatura = r => ck >= 0 ? String(r[ck]).trim() : JSON.stringify(r.map(v => v instanceof Date ? v.getTime() : String(v)));
+    const exist = new Set(alvo.getRange(2, 1, alvo.getLastRow() - 1, hA.length).getValues().map(assinatura));
+    const add = []; let dup = 0;
+    novas.forEach(r => { const a = assinatura(r); if ((ck >= 0 && !a) || !exist.has(a)) { add.push(r); exist.add(a); } else dup++; });
+    if (add.length) {
+      const velho = ss.getSheetByName('_ANTERIOR_' + meta.aba); if (velho) ss.deleteSheet(velho);
+      const bk = ss.insertSheet('_ANTERIOR_' + meta.aba); bk.hideSheet();   // cópia para desfazer
+      const all = alvo.getDataRange().getValues(); bk.getRange(1, 1, all.length, all[0].length).setValues(all);
+      for (let i = 0; i < add.length; i += 5000) { const part = add.slice(i, i + 5000); alvo.getRange(alvo.getLastRow() + 1, 1, part.length, hA.length).setValues(part); }
+    }
+    ss.deleteSheet(up);
+    out = { modo: 'acrescentar', linhas: recebidas, adicionadas: add.length, duplicadas: dup, chave: ck >= 0 ? hA[ck] : '(linha inteira)',
+      colunasFaltando: faltam, colunasIgnoradas: sobram, copiaAnterior: add.length > 0 };
+  }
+  props.deleteProperty('UP_' + id);
+  limparCache();
+  out.ok = true; out.aba = meta.aba; out.verificacao = verificaAba_(meta.aba);
+  return out;
+}
+/** O que o aplicativo reconhece na aba depois do envio (para o administrador conferir na hora). */
+function verificaAba_(chave) {
+  try {
+    const sh = abaDados_(chave); if (!sh) return null;
+    const ctx = loadContext_(), tb = readTable_(sh, { fracCodes: ctx.codeToFrac }), c = tb.columns;
+    const rec = Object.keys(c).filter(k => c[k] >= 0).map(k => k + ' = ' + tb.headers[c[k]]);
+    const avisos = [];
+    if ((chave === 'DADOS_STV' || chave === 'IFRV') && !((c.lat >= 0 && c.lng >= 0) || c.coord >= 0) && !(c.rodovia >= 0 && c.km >= 0)) avisos.push('Sem colunas de localização (Latitude/Longitude ou Coordenadas).');
+    if ((chave === 'DADOS_STV' || chave === 'IFRV') && c.data < 0) avisos.push('Sem coluna de data: os modelos de previsão precisam dela.');
+    if (chave === 'PLANO_RODOVIARIO' && (c.rodovia < 0 || c.ini < 0 || c.fim < 0)) avisos.push('Faltam as colunas Rodovia, Início e Fim.');
+    return { linhas: tb.rows.length, reconhecidas: rec, avisos: avisos };
+  } catch (e) { return { erro: String(e.message || e) }; }
+}
+/** Desfaz o último envio da aba (volta a cópia anterior). */
+function dadosDesfazer(req) {
+  req = req || {};
+  sessao_(req.token, true);
+  if (!DADOS_ABAS[req.aba]) return { ok: false, motivo: 'Aba inválida.' };
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), bk = ss.getSheetByName('_ANTERIOR_' + req.aba), alvo = abaDados_(req.aba);
+  if (!bk) return { ok: false, motivo: 'Não há cópia anterior desta aba.' };
+  const nome = alvo ? alvo.getName() : req.aba;
+  if (alvo) ss.deleteSheet(alvo);
+  bk.setName(nome); bk.showSheet();
+  limparCache();
+  return { ok: true };
 }

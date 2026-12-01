@@ -192,6 +192,25 @@
         </tbody>
       </table></div>
       <p>Nomes que o aplicativo exibe: <b>01ª Cia PMRv</b>, <b>01º Pelotão</b>, <b>01º Grupamento</b> e o nome do município. Códigos, “Sim/Não” e erros de célula (<code>#######</code>, <code>#N/A</code>) nunca aparecem nos filtros.</p>
+      <h3>Atualizar os dados pelo aplicativo (Gestão ▸ Dados)</h3>
+      <p>O administrador envia a base nova sem abrir a planilha:</p>
+      <ol>
+        <li>Abra <span class="ui">🛡 Gestão ▸ Dados</span> e escolha o arquivo (Excel .xlsx ou CSV). Linhas de título acima do cabeçalho são ignoradas. O aplicativo mostra as colunas e as primeiras linhas.</li>
+        <li>Confira a <b>aba de destino</b>, sugerida pelo nome e pelas colunas do arquivo: DADOS_STV, IFRV, PLANO_RODOVIARIO, VOLUME_TRAFEGO, ARTICULACAO, ANEXO_A ou BLOQUEIOS.</li>
+        <li>Escolha como gravar:
+          <ul>
+            <li><b>Acrescentar</b>: junta só as linhas novas, comparando pelo nº da ocorrência (REDS). É a atualização periódica.</li>
+            <li><b>Substituir</b>: troca a aba inteira, quando o arquivo traz a base completa.</li>
+          </ul></li>
+        <li>Clique em <span class="ui green">⬆ Enviar</span>. Ao final aparecem:
+          <ul>
+            <li>quantas linhas entraram e quantas já existiam;</li>
+            <li>as colunas que o aplicativo reconheceu;</li>
+            <li>avisos, por exemplo “sem coluna de data”.</li>
+          </ul>
+          O aplicativo já passa a usar os dados novos.</li>
+        <li>Errou? <span class="ui">↶ Desfazer o último envio</span> volta a versão anterior da aba, guardada na aba oculta <code>_ANTERIOR_…</code>.</li>
+      </ol>
       <div class="note"><b>Mudou a planilha?</b>Os filtros ficam em cache por 30 minutos. Para ver a mudança na hora, execute <span class="fn">limparCache</span> no editor (seção 20).</div>
     </section>
 
@@ -213,7 +232,17 @@
       </table></div>
       <p>Depois de preencher coordenadas, execute <span class="fn">calibrarPlanoRodoviario(true)</span> no editor para refazer os trechos com problema.</p>
       <div class="note"><b>Regra da malha</b>Um acidente a até <b>300 m</b> do traçado de um trecho calibrado recebe rodovia e km (proporcional ao Início–Fim oficial) e é marcado <b>dentro da malha PMRv</b>. Os demais ficam <b>fora da malha</b>.</div>
-    </section>
+    
+      <h3>Pelo aplicativo: Gestão ▸ Calibração</h3>
+      <p>Em <span class="ui">🛡 Gestão ▸ Calibração</span> aparecem o percentual calibrado, a barra (✅ calibrados, 🟡 para revisar, ❌ com falha, ⬜ na fila), a situação do processo e a próxima rodada.</p>
+      <ul>
+        <li><span class="ui green">▶ Calibrar agora</span> (só o administrador) agenda a calibração em segundo plano. Pode fechar o aplicativo: cada rodada dura até ~5 min e a seguinte começa 1 min depois.</li>
+        <li>Quando a <b>cota diária de consultas do Google</b> acaba, o processo para sem marcar os trechos como falha e <b>retoma sozinho 6 horas depois</b>, até terminar.</li>
+        <li><span class="ui">↻ Tentar de novo os que falharam</span> e <span class="ui">↻ Refazer também “para revisar”</span> recolocam esses trechos na fila. Use depois de corrigir a planilha.</li>
+        <li>A lista <b>Trechos para corrigir</b> mostra cada trecho com problema e o que fazer. Em geral é preencher Lat/Long Início e Fim ou melhorar a descrição. <span class="ui">⬇ Trechos para corrigir (CSV)</span> exporta a lista.</li>
+      </ul>
+      <p>A faixa amarela “Km dos acidentes”, no mapa, também leva a essa tela.</p>
+</section>
 
     <section id="tela">
       <h2><span class="n">4</span>A tela principal</h2>

@@ -26,6 +26,10 @@ As colunas são achadas pelo cabeçalho ou pelo conteúdo. RPM e Cia só aceitam
 ("01ª RPM", "03ª Cia PMRv"); valores como "Sim/Não", "#######" e "#N/A" são ignorados.
 
 ## Funcionalidades
+- **Gestão ▸ Dados** (admin): envio de Excel/CSV para DADOS_STV, IFRV, PLANO_RODOVIARIO, VOLUME_TRAFEGO, ARTICULACAO, ANEXO_A
+  ou BLOQUEIOS; acrescentar sem duplicar (nº da ocorrência) ou substituir; verificação das colunas; desfazer.
+- **Gestão ▸ Calibração**: progresso, trechos para corrigir (CSV), início em segundo plano; a cota diária do Google não
+  marca falha — o processo retoma sozinho 6 h depois.
 - **Cumprimento da rota**: o efetivo inicia o patrulhamento no cartão programa; o GPS marca chegada/saída de cada ponto
   (300 m / 600 m), com permanência comprovada pelo GPS (tela travada não conta), orientação adiantado/no horário/atrasado.
   "Cheguei" só aceita com GPS a até 400 m; o servidor revalida cada chegada (≤ 500 m, boa precisão) e marca "não

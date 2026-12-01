@@ -136,7 +136,12 @@
     .cp-head{border:2px solid var(--navy);border-radius:10px;padding:8px 10px;margin-bottom:8px}.cp-head h3{margin:0}
     .cp-head .cp-src{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:10px;font-size:.66rem;font-weight:800}
     .cp-src.gestor{background:#dcfce7;color:#166534}.cp-src.sistema{background:#ede9fe;color:#5b21b6}
-    .panel.wide{width:450px}
+    .panel.wide{width:min(760px,calc(100% - 20px));border-top:4px solid var(--gold);box-shadow:0 10px 40px #0006}
+    .panel.wide .panel-body{font-size:.82rem;padding:14px 18px}
+    .g-nav{flex-wrap:wrap}.g-nav button{flex:1 1 90px}
+    .cal-bar{display:flex;height:10px;border-radius:6px;background:#e2e8f0;overflow:hidden;margin:6px 0 4px}.cal-bar i{display:block;height:100%}.cal-bar .ok{background:#16a34a}.cal-bar .rev{background:#f59e0b}.cal-bar .fal{background:#dc2626}
+    .up-prev{overflow:auto;margin-top:6px;max-height:140px}.up-prev table{border-collapse:collapse;font-size:.66rem}.up-prev th,.up-prev td{border:1px solid var(--line);padding:2px 5px;white-space:nowrap;max-width:140px;overflow:hidden;text-overflow:ellipsis}.up-prev th{background:#f1f5f9}
+    .up-op{display:flex!important;gap:8px;align-items:flex-start;font-weight:500!important;color:#111827!important;margin:6px 0;cursor:pointer}.up-op input{margin-top:3px;width:auto;flex:0 0 auto}
     .g-form{display:grid;gap:8px;margin:8px 0}.g-form label,.g-lbl,.g-when label{display:grid;gap:3px;font-size:.7rem;font-weight:800;color:var(--muted)}
     .g-form input,.g-form select,.g-lbl input,.g-lbl textarea,.g-when input,.g-when select,.g-pt input,.g-pt select,.g-search input,.g-dia input{font:inherit;font-size:.8rem;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:#111827;min-width:0}
     .g-lbl{margin:8px 0}.g-lbl textarea{resize:vertical}
@@ -1253,6 +1258,11 @@
       else if (falta) noticeG('<button class="x" type="button" onclick="notice(\'\')" aria-label="Fechar">✕</button><strong>Plano rodoviário:</strong> '+c.ok+' trechos calibrados; '+(c.revisar+c.falha)+' precisam de revisão (veja a aba oculta _CACHE_PLANO). Inclua as colunas Lat/Long Início e Lat/Long Fim nesses trechos para calibração exata.');
     }
     function calibrar() {
+      openPanel('gestao');
+      if (GEST.token) return gCalib();
+      gMsg('Entre como administrador para iniciar a calibração; ela fica em Gestão ▸ Calibração.');
+    }
+    function calibrarDireto() {
       loading(true,'Calibrando o plano rodoviário (localizando início e fim de cada trecho)… pode levar até 5 minutos.');
       run('calibrarPlanoRodoviario').then(r => {
         loading(false);
@@ -1955,12 +1965,14 @@
       if (GEST.view === 'senha') return h + msg + '<h4>'+(u.trocarSenha?'Primeiro acesso: troque a senha provisória':'Trocar senha')+'</h4><form class="g-form" onsubmit="gSenha(event)">'+
         '<label>Senha atual<input id="gAtual" type="password" autocomplete="current-password" required></label><label>Nova senha (mín. 6)<input id="gNova" type="password" autocomplete="new-password" minlength="6" required></label>'+
         '<label>Confirmar nova senha<input id="gConf" type="password" autocomplete="new-password" required></label><div class="btn-row"><button class="btn-sm" type="submit">Salvar</button>'+(u.trocarSenha?'':'<button class="btn-sm ghost" type="button" onclick="GEST.view=\'planos\';gRender()">Voltar</button>')+'</div></form>';
-      h += '<div class="g-nav">'+[['planos','Planos'],['editar', GEST.edit ? (GEST.edit.id?'Editando':'Novo plano') : '＋ Novo'],['acomp','Acompanhar'],['audit','Auditoria']].concat(adm?[['gestores','Gestores']]:[]).map(([k,l]) =>
-        '<button type="button" class="'+(GEST.view===k?'on':'')+'" onclick="'+(k==='editar'&&!GEST.edit?'gNovo()':k==='gestores'?'GEST.view=\'gestores\';gLoadGestores()':k==='acomp'?'gAcomp()':k==='audit'?'gAudit()':'GEST.view=\''+k+'\';gRender()')+'">'+l+'</button>').join('')+'</div>'+msg;
+      h += '<div class="g-nav">'+[['planos','Planos'],['editar', GEST.edit ? (GEST.edit.id?'Editando':'Novo plano') : '＋ Novo'],['acomp','Acompanhar'],['audit','Auditoria'],['calib','Calibração']].concat(adm?[['dados','Dados'],['gestores','Gestores']]:[]).map(([k,l]) =>
+        '<button type="button" class="'+(GEST.view===k?'on':'')+'" onclick="'+(k==='editar'&&!GEST.edit?'gNovo()':k==='gestores'?'GEST.view=\'gestores\';gLoadGestores()':k==='acomp'?'gAcomp()':k==='audit'?'gAudit()':k==='calib'?'gCalib()':k==='dados'?'gDados()':'GEST.view=\''+k+'\';gRender()')+'">'+l+'</button>').join('')+'</div>'+msg;
       if (GEST.view === 'editar' && GEST.edit) return h + editorHtml();
       if (GEST.view === 'gestores' && adm) return h + gestoresHtml();
       if (GEST.view === 'acomp') return h + acompHtml();
       if (GEST.view === 'audit') return h + auditHtml();
+      if (GEST.view === 'calib') return h + calibHtml();
+      if (GEST.view === 'dados') return h + dadosHtml();
       return h + planosHtml();
     }
     function sugestaoHtml() {
@@ -2311,6 +2323,191 @@
       exReenviarPendente();
       if (EXS) { exStart(); exEnviar(); openPanel('rota'); }
     }
+    /* ---------- gestão: calibração do plano rodoviário ---------- */
+    let CAL = null, CAL_T = null;
+    const CAL_EST = { rodando:['🔄','Calibrando agora'], agendada:['⏱','Agendada (continua sozinha)'], 'aguardando cota':['⏸','Aguardando a cota diária do Google'],
+      concluida:['✅','Concluída'], parada:['⚠️','Parada'] };
+    function gCalib() {
+      GEST.view = 'calib'; CAL = CAL || null; gRender();
+      const carregar = () => gCall('calibStatus', GEST.token).then(r => { CAL = r; if (GEST.view === 'calib') gRender(); }).catch(err => gMsg(esc(err.message||err)));
+      carregar(); clearInterval(CAL_T);
+      CAL_T = setInterval(() => { if (GEST.view !== 'calib' || !GEST.token) { clearInterval(CAL_T); return; } carregar(); }, 30000);
+    }
+    function calIniciar(refazer) {
+      if (refazer && !confirm('Tentar de novo os trechos que falharam' + (refazer === 2 ? ' e os que ficaram "para revisar"' : '') + '?')) return;
+      loading(true, 'Agendando a calibração...');
+      gCall('calibIniciar', { token: GEST.token, refazerFalhas: !!refazer, refazerRevisar: refazer === 2 }).then(r => { loading(false); CAL = r; gRender(); })
+        .catch(err => { loading(false); gMsg(esc(err.message||err)); });
+    }
+    function calCsv() {
+      if (!CAL || !CAL.problemas) return;
+      const cab = ['rodovia','km_inicio','km_fim','municipio','fracao','descricao_inicio','descricao_fim','situacao','razao_tracado_extensao','origem'];
+      const csv = [cab].concat(CAL.problemas.map(p => [p.rod,p.ini,p.fim,p.mun,p.fr,p.di,p.df,p.status,p.razao,p.origem]))
+        .map(r => r.map(x => '"'+String(x == null ? '' : x).replace(/"/g,'""')+'"').join(';')).join('\r\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿'+csv], {type:'text/csv;charset=utf-8'}));
+      a.download = 'trechos_para_corrigir.csv'; document.body.appendChild(a); a.click(); a.remove();
+    }
+    function motivoTxt(st) {
+      if (/início\/fim não localizados/.test(st)) return 'O Google não encontrou o início ou o fim pela descrição. Preencha Lat/Long Início e Fim ou melhore a descrição (nome do trevo, ponte, divisa e o município).';
+      if (/sem traçado/.test(st)) return 'Não houve rota de carro entre o início e o fim. Confira as coordenadas ou a descrição.';
+      if (st === 'revisar') return 'O traçado encontrado não bate com a extensão (Fim − Início) do plano: o início/fim foi localizado no lugar errado, ou os km de início/fim estão inconsistentes.';
+      return st;
+    }
+    function calibHtml() {
+      if (!CAL) return '<p class="muted">Carregando a situação da calibração…</p>';
+      if (!CAL.ok) return '<div class="g-msg">'+esc(CAL.motivo)+'</div>';
+      const r = CAL.resumo, e = CAL.estado || {}, n = r.trechos || 1, adm = GEST.user.papel === 'admin';
+      const pct = x => Math.round(100*x/n), est = CAL_EST[e.estado] || ['○','Ainda não iniciada'];
+      const bar = '<div class="cal-bar"><i class="ok" style="width:'+pct(r.ok)+'%"></i><i class="rev" style="width:'+pct(r.revisar)+'%"></i><i class="fal" style="width:'+pct(r.falha)+'%"></i></div>';
+      let h = '<h4>Calibração do plano rodoviário</h4><p class="muted" style="font-size:.72rem">Transforma cada trecho delegado (rodovia, km inicial e final) num traçado no mapa. Com ele, cada acidente recebe rodovia e km e o sistema sabe se está na malha PMRv. O que já foi calibrado fica gravado e não é refeito.</p>'+
+        '<div class="g-box"><b style="font-size:1rem">'+pct(r.ok)+'%</b> calibrado · <b>'+r.ok+'</b> de '+r.trechos+' trechos'+bar+
+        '<small>✅ '+r.ok+' calibrados · 🟡 '+r.revisar+' para revisar · ❌ '+r.falha+' com falha · ⬜ '+r.semCalibrar+' na fila</small><br>'+
+        '<small>Situação: <b>'+est[0]+' '+est[1]+'</b>'+(e.proxima ? ' · próxima rodada: '+esc(e.proxima) : '')+(e.fim ? ' · última: '+esc(e.fim)+(e.feitosUltima != null ? ' ('+e.feitosUltima+' trechos)' : '') : '')+'</small>'+
+        (e.msg ? '<br><small><b>'+esc(e.msg)+'</b></small>' : '')+
+        '<br><small>'+CAL.comCoordenadas+' de '+CAL.trechosUnicos+' trechos têm Lat/Long de início e fim no plano'+(CAL.comCoordenadas < CAL.trechosUnicos ? ' (os demais são localizados pela descrição, o que gasta mais consultas e erra mais)' : '')+'.</small></div>';
+      if (adm) h += '<div class="btn-row">'+(r.semCalibrar ? '<button class="btn-sm gm" type="button" onclick="calIniciar()">▶ Calibrar agora</button>' : '')+
+        (r.falha ? '<button class="btn-sm ghost" type="button" onclick="calIniciar(1)">↻ Tentar de novo os que falharam</button>' : '')+
+        (r.revisar ? '<button class="btn-sm ghost" type="button" onclick="calIniciar(2)">↻ Refazer também “para revisar”</button>' : '')+
+        (CAL.totalProblemas ? '<button class="btn-sm ghost" type="button" onclick="calCsv()">⬇ Trechos para corrigir (CSV)</button>' : '')+
+        '<button class="btn-sm ghost" type="button" onclick="gCalib()">⟳ Atualizar</button></div>';
+      else h += '<p class="muted" style="font-size:.72rem">Somente o administrador inicia a calibração.</p>';
+      h += '<p class="muted" style="font-size:.7rem">Roda em segundo plano: pode fechar o aplicativo. Cada rodada dura até ~5 min e a seguinte começa 1 min depois. Quando a cota diária de consultas do Google acaba, para e retoma sozinha 6 h depois, até terminar.</p>';
+      if (CAL.totalProblemas) h += '<h4>Trechos para corrigir na aba PLANO_RODOVIARIO ('+CAL.totalProblemas+')</h4>'+
+        CAL.problemas.slice(0, 80).map(p => '<div class="g-plan"><div class="g-plan-top"><b>'+esc(p.rod)+' · km '+fmt(p.ini,1)+' a '+fmt(p.fim,1)+'</b><span class="g-st '+(p.status === 'revisar' ? 'pausado' : 'fim')+'">'+(p.status === 'revisar' ? 'revisar' : 'falha')+'</span></div>'+
+          '<small>'+esc([p.mun, p.fr].filter(Boolean).join(' · '))+(p.di || p.df ? '<br>Início: “'+esc(p.di)+'” · Fim: “'+esc(p.df)+'”' : '')+(p.razao ? '<br>Traçado ÷ extensão: '+fmt(+p.razao,2)+' (aceito de 0,75 a 1,35)' : '')+'<br>'+esc(motivoTxt(p.status))+'</small></div>').join('')+
+        (CAL.totalProblemas > 80 ? '<p class="muted">+ '+(CAL.totalProblemas-80)+' no CSV.</p>' : '');
+      return h;
+    }
+
+    /* ---------- gestão: atualizar os dados (somente administrador) ---------- */
+    let DAD = { abas: null, arq: null, aba: '', modo: 'acrescentar', env: null, res: null };
+    function gDados() { GEST.view = 'dados'; DAD.res = null; gRender(); gCall('dadosAbas', GEST.token).then(r => { DAD.abas = r; gRender(); }).catch(err => gMsg(esc(err.message||err))); }
+    function lerCsv(txt) {
+      txt = txt.replace(/^﻿/, '');
+      const prim = txt.slice(0, txt.indexOf('\n') > 0 ? txt.indexOf('\n') : txt.length);
+      const sep = [';', ',', '\t'].map(s => [s, prim.split(s).length]).sort((a,b) => b[1]-a[1])[0][0];
+      const rows = []; let row = [], cur = '', q = false;
+      for (let i = 0; i < txt.length; i++) {
+        const ch = txt[i];
+        if (q) { if (ch === '"') { if (txt[i+1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+        else if (ch === '"') q = true;
+        else if (ch === sep) { row.push(cur); cur = ''; }
+        else if (ch === '\n' || ch === '\r') { if (ch === '\r' && txt[i+1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+        else cur += ch;
+      }
+      if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+      return rows.filter(r => r.some(v => String(v).trim() !== ''));
+    }
+    function celula(v) {
+      if (v instanceof Date) {
+        const p = n => String(n).padStart(2,'0');
+        if (v.getFullYear() < 1901) return p(v.getHours())+':'+p(v.getMinutes())+':'+p(v.getSeconds());   // só hora
+        const d = v.getFullYear()+'-'+p(v.getMonth()+1)+'-'+p(v.getDate()), t = p(v.getHours())+':'+p(v.getMinutes())+':'+p(v.getSeconds());
+        return t === '00:00:00' ? d : d+' '+t;
+      }
+      return v == null ? '' : v;
+    }
+    function carregaXlsx() {
+      if (window.XLSX) return Promise.resolve();
+      return new Promise((ok, fail) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+        s.onload = ok; s.onerror = () => fail(new Error('Não foi possível carregar o leitor de Excel. Salve o arquivo como CSV e tente de novo.')); document.head.appendChild(s); });
+    }
+    /** Aba provável pelo nome do arquivo e pelas colunas (o administrador pode trocar). */
+    function sugerirAba(nome, cab) {
+      const n = key_(nome), h = cab.map(key_), tem = re => h.some(x => re.test(x));
+      const coords = tem(/lat|coorden/) && tem(/lon|lng|coorden/);
+      if (/furto|roubo|ifrv/.test(n) || h.some(x => /furto|roubo/.test(x))) return 'IFRV';
+      if (/vmd|volume/.test(n) || tem(/^vmd|volume/)) return 'VOLUME_TRAFEGO';
+      if (/articula/.test(n) || tem(/descr?_?unidade|desc unidade/)) return 'ARTICULACAO';
+      if (/bloqueio|interdi|alerta/.test(n)) return 'BLOQUEIOS';
+      if (/plano|delegad/.test(n) || (tem(/rodovia/) && tem(/inicio/) && tem(/^fim|km fim|final/) && !coords)) return 'PLANO_RODOVIARIO';
+      if (coords) return 'DADOS_STV';
+      if (/anexo/.test(n) || (tem(/municipio/) && tem(/cia/))) return 'ANEXO_A';
+      return 'DADOS_STV';
+    }
+    function key_(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+    function dadosArquivo(inp) {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      DAD.res = null; DAD.arq = { nome: f.name, tam: f.size, lendo: true }; gRender();
+      const fim = rows => {
+        let h = 0; while (h < Math.min(10, rows.length) && rows[h].filter(v => String(v).trim()).length < Math.max(2, rows[h].length/2)) h++;   // pula títulos acima do cabeçalho
+        const cab = (rows[h] || []).map(v => String(celula(v)).trim()), corpo = rows.slice(h+1).map(r => r.map(celula));
+        DAD.arq = { nome: f.name, tam: f.size, cab, linhas: corpo };
+        DAD.aba = sugerirAba(f.name, cab);
+        gRender();
+      };
+      const erro = e => { DAD.arq = null; gMsg(esc(e.message || e)); };
+      if (/\.csv$|\.txt$/i.test(f.name)) { const rd = new FileReader(); rd.onload = () => { try { fim(lerCsv(String(rd.result))); } catch (e) { erro(e); } }; rd.readAsText(f, 'utf-8'); return; }
+      carregaXlsx().then(() => {
+        const rd = new FileReader();
+        rd.onload = () => { try {
+          const wb = XLSX.read(new Uint8Array(rd.result), { type: 'array', cellDates: true });
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          fim(XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }));
+        } catch (e) { erro(e); } };
+        rd.readAsArrayBuffer(f);
+      }).catch(erro);
+    }
+    function dadosEnviar() {
+      const a = DAD.arq, aba = DAD.aba, modo = DAD.modo, info = (DAD.abas || []).find(x => x.chave === aba);
+      if (!a || !a.linhas || !a.linhas.length) return gMsg('Escolha um arquivo com dados.');
+      if (modo === 'substituir' && info && info.linhas && !confirm('Substituir a aba '+info.nome+' ('+fmt(info.linhas)+' linhas) pelas '+fmt(a.linhas.length)+' linhas do arquivo? A versão atual fica guardada e pode ser restaurada em "Desfazer".')) return;
+      const LOTE = 4000, total = a.linhas.length; let id = null, env = 0;
+      DAD.env = { total, env: 0 }; gRender();
+      const falha = err => { DAD.env = null; gMsg('Envio interrompido: '+esc(err && err.message || err)+'. Nada foi alterado na aba de destino.'); };
+      gCall('dadosIniciar', { token: GEST.token, aba, modo, cabecalho: a.cab }).then(r => {
+        if (!r.ok) throw new Error(r.motivo); id = r.id;
+        const prox = () => {
+          if (env >= total) return gCall('dadosConcluir', { token: GEST.token, id });
+          const lote = a.linhas.slice(env, env + LOTE);
+          return gCall('dadosLote', { token: GEST.token, id, linhas: lote }).then(x => { if (!x.ok) throw new Error(x.motivo); env += lote.length; DAD.env = { total, env }; gRender(); return prox(); });
+        };
+        return prox();
+      }).then(res => {
+        DAD.env = null; if (!res) return;
+        if (!res.ok) return gMsg('<b>Envio não concluído:</b> '+esc(res.motivo));
+        DAD.res = res; DAD.arq = null; gDados(); DAD.res = res;
+      }).catch(falha);
+    }
+    function dadosDesfazer(aba) {
+      const info = (DAD.abas || []).find(x => x.chave === aba);
+      if (!confirm('Voltar a aba '+(info ? info.nome : aba)+' para a versão anterior ao último envio ('+fmt(info && info.copiaAnterior || 0)+' linhas)?')) return;
+      gCall('dadosDesfazer', { token: GEST.token, aba }).then(r => { if (!r.ok) return gMsg(esc(r.motivo)); DAD.res = null; gMsg('Versão anterior restaurada.', true); gDados(); }).catch(err => gMsg(esc(err.message||err)));
+    }
+    function dadosHtml() {
+      if (GEST.user.papel !== 'admin') return '<p class="muted">Somente o administrador atualiza os dados.</p>';
+      const abas = DAD.abas, a = DAD.arq, r = DAD.res;
+      let h = '<h4>Atualizar os dados da planilha</h4><p class="muted" style="font-size:.72rem">Envie o arquivo exportado (Excel .xlsx ou CSV). A primeira linha deve ter os nomes das colunas. O aplicativo passa a usar os dados novos assim que o envio termina.</p>';
+      if (r) {
+        const v = r.verificacao || {};
+        h += '<div class="g-msg ok"><b>Envio concluído: '+esc(r.aba)+'</b><br>'+(r.modo === 'substituir' ? fmt(r.linhas)+' linhas substituíram a aba.' : fmt(r.adicionadas)+' linha(s) nova(s) acrescentada(s); '+fmt(r.duplicadas)+' já existiam e foram ignoradas (comparadas por “'+esc(r.chave)+'”).')+
+          (r.colunasFaltando && r.colunasFaltando.length ? '<br>Colunas da aba que não vieram no arquivo (ficaram vazias): '+esc(r.colunasFaltando.join(', ')) : '')+
+          (r.colunasIgnoradas && r.colunasIgnoradas.length ? '<br>Colunas do arquivo que não existem na aba (ignoradas): '+esc(r.colunasIgnoradas.join(', ')) : '')+
+          (v.reconhecidas ? '<br><small>O aplicativo reconheceu: '+esc(v.reconhecidas.join(' · '))+'</small>' : '')+
+          (v.avisos && v.avisos.length ? '<br><b style="color:#b91c1c">'+esc(v.avisos.join(' '))+'</b>' : '')+'</div>';
+      }
+      if (DAD.env) {
+        const p = Math.round(100*DAD.env.env/DAD.env.total);
+        return h + '<div class="g-box">Enviando… '+fmt(DAD.env.env)+' de '+fmt(DAD.env.total)+' linhas<div class="ex-bar"><i style="width:'+p+'%"></i></div><small>Não feche o aplicativo até terminar.</small></div>';
+      }
+      h += '<label class="g-lbl">1. Arquivo<input type="file" accept=".xlsx,.xls,.csv,.txt" onchange="dadosArquivo(this)"></label>';
+      if (a && a.lendo) h += '<p class="muted">Lendo '+esc(a.nome)+'…</p>';
+      if (a && a.linhas) {
+        h += '<div class="g-box"><b>'+esc(a.nome)+'</b> · '+fmt(a.linhas.length)+' linhas · '+a.cab.length+' colunas<br><small>Colunas: '+esc(a.cab.join(' | '))+'</small>'+
+          '<div class="up-prev"><table><tr>'+a.cab.slice(0,8).map(c => '<th>'+esc(c)+'</th>').join('')+'</tr>'+a.linhas.slice(0,3).map(l => '<tr>'+l.slice(0,8).map(v => '<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</table></div></div>';
+        h += '<label class="g-lbl">2. Aba de destino<select onchange="DAD.aba=this.value;gRender()">'+(abas || []).map(x => '<option value="'+x.chave+'"'+(x.chave===DAD.aba?' selected':'')+'>'+esc(x.desc)+' — '+esc(x.nome)+(x.existe ? ' ('+fmt(x.linhas)+' linhas)' : ' (nova)')+'</option>').join('')+'</select></label>'+
+          '<div class="g-lbl">3. Como gravar'+
+          '<label class="up-op"><input type="radio" name="upm" '+(DAD.modo==='acrescentar'?'checked':'')+' onchange="DAD.modo=\'acrescentar\'"> <span><b>Acrescentar</b> — junta as linhas novas às que já existem, sem duplicar (pelo nº da ocorrência). Use para a atualização periódica.</span></label>'+
+          '<label class="up-op"><input type="radio" name="upm" '+(DAD.modo==='substituir'?'checked':'')+' onchange="DAD.modo=\'substituir\'"> <span><b>Substituir</b> — troca a aba inteira pelo arquivo. Use quando o arquivo traz a base completa. A versão atual fica guardada para desfazer.</span></label></div>'+
+          '<div class="btn-row"><button class="btn-sm gm" type="button" onclick="dadosEnviar()">⬆ Enviar '+fmt(a.linhas.length)+' linhas</button><button class="btn-sm ghost" type="button" onclick="DAD.arq=null;gRender()">Cancelar</button></div>';
+      }
+      if (abas) h += '<h4>Abas atuais</h4>'+abas.map(x => '<div class="g-plan"><div class="g-plan-top"><b>'+esc(x.desc)+'</b><span class="g-st '+(x.existe?'vig':'fim')+'">'+(x.existe ? fmt(x.linhas)+' linhas' : 'não existe')+'</span></div>'+
+          '<small>Aba: '+esc(x.nome)+(x.cabecalho.length ? ' · colunas: '+esc(x.cabecalho.slice(0,10).join(', '))+(x.cabecalho.length>10?'…':'') : '')+'</small>'+
+          (x.copiaAnterior != null ? '<div class="btn-row"><button class="btn-sm ghost" type="button" onclick="dadosDesfazer(\''+x.chave+'\')">↶ Desfazer o último envio ('+fmt(x.copiaAnterior)+' linhas)</button></div>' : '')+'</div>').join('');
+      else h += '<p class="muted">Carregando…</p>';
+      return h;
+    }
+
     /* ---------- gestão: acompanhamento ao vivo e auditoria ---------- */
     let ACOMP = null, ACOMP_T = null, AUD = null;
     function atrasoTxt(a) { return a == null || a === '' ? '' : +a > 10 ? '<b style="color:#b91c1c">atrasado ~'+minTxt(+a)+'</b>' : +a < -10 ? '<b style="color:#15803d">adiantado ~'+minTxt(-a)+'</b>' : 'no horário'; }
@@ -2542,7 +2739,7 @@
 
     /* ---------- painel: cartão / rota / rodovias / alertas ---------- */
     function openPanel(t) {
-      if (t === 'gestao' && GEST.preview) { GEST.preview = false; notice(''); aplicarModo(); } if (isPhone()) toggleFiltros(false); tab = t || tab; $('panel').classList.add('open'); document.querySelectorAll('.panel-tabs button[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab===tab)); renderPanel(); }
+      if (t === 'gestao' && GEST.preview) { GEST.preview = false; notice(''); aplicarModo(); } if (isPhone()) toggleFiltros(false); tab = t || tab; $('panel').classList.add('open'); syncMenu(); document.querySelectorAll('.panel-tabs button[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab===tab)); renderPanel(); }
     function openCard(c) { if (GEST.addMode) return; CURRENT = c; openPanel('trecho'); }
     function renderPanel() {
       const b = $('panelBody');
@@ -2749,7 +2946,8 @@
     /* ---------- modos de visualização ---------- */
     function setMode(m) {
       MODE = m;
-      document.querySelectorAll('[data-mode]').forEach(b => { b.classList.toggle('on', b.dataset.mode===m); if (b.classList.contains('menu-btn')) b.classList.toggle('active', b.dataset.mode===m); });
+      document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode===m));
+      syncMenu();
       if (!RESULT) return;
       CURRENT = null; draw(); updateSummary();
       if (m === 'rota') { if (ROUTE) { drawRoute(); openPanel('rota'); } }
@@ -2793,6 +2991,17 @@
     $('btnFecharFiltros').addEventListener('click', () => toggleFiltros(false));
     $('btnPainel').addEventListener('click', () => $('panel').classList.contains('open') ? $('panel').classList.remove('open') : openPanel());
     $('btnFechar').addEventListener('click', () => $('panel').classList.remove('open'));
+    /** Menu lateral: destaca o item cujo painel está aberto (Gestão, Rodovias...); fechado o painel, volta ao modo do mapa. */
+    function syncMenu() {
+      const aberto = $('panel').classList.contains('open');
+      const porAba = [...document.querySelectorAll('.menu-btn[data-tab]')].filter(b => b.offsetParent || b.classList.contains('only-gestor'));
+      const temAba = aberto && porAba.some(b => b.dataset.tab === tab && b.offsetParent);
+      porAba.forEach(b => b.classList.toggle('active', aberto && b.dataset.tab === tab));
+      document.querySelectorAll('.menu-btn[data-mode]').forEach(b => b.classList.toggle('active', !temAba && b.dataset.mode === MODE));
+      if (!document.body.classList.contains('modo-usuario')) return;
+      const cp = document.querySelector('.menu-btn.only-usuario[data-tab="rota"]'); if (cp) cp.classList.toggle('active', !aberto || tab === 'rota');
+    }
+    new MutationObserver(syncMenu).observe($('panel'), { attributes: true, attributeFilter: ['class'] });
     $('insightHead').addEventListener('click', () => { $('insight').classList.toggle('min'); fitInsight(); });
     window.addEventListener('load', () => {
       buildTicks(); fillHours();
