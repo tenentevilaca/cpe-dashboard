@@ -18,7 +18,7 @@ App web da Rota Preventiva / Policiamento Preditivo do Estado-Maior do CPE / PMR
 | **ARTICULACAO** | Frações (Cia/Pel/Gp), código de cada fração, município-sede e municípios atendidos. O cruzamento pelo código define toda a área de responsabilidade da fração. Aceita tabelas lado a lado, células mescladas e vários municípios na mesma célula (separados por `;` ou `,`). |
 | **STV** | Registros com Latitude/Longitude, Data/Hora, Município, Rodovia, KM e Gravidade/Escore. |
 | **BLOQUEIOS** (opcional) | Latitude, Longitude, Tipo (Interdição, Acidente, Obra, Estrangulamento), Rodovia, Descrição. |
-| **IFRV** (opcional) | Furtos e roubos de veículos: Latitude/Longitude (ou Rodovia + KM, posicionados pela malha calibrada), Data, Hora, Município e Natureza (FURTO/ROUBO ou REDS C01155/C01157; recuperações são ignoradas). |
+| **IFRV** (opcional) | Furtos e roubos de veículos: Latitude/Longitude (ou Rodovia + KM, posicionados pela malha calibrada), Data, Hora, Município e Natureza (FURTO/ROUBO ou REDS C01155/C01157; recuperações são ignoradas; só a natureza principal conta, não a secundária). |
 | **VOLUME_TRAFEGO** (opcional) | Rodovia, Km inicial, Km final, VMD (volume médio diário); opcionais Ano e Fonte. Fontes gratuitas: DNIT/PNCT, ANTT (pedágios), DER-MG. |
 | **Mapa Frações** (opcional) | Tipo, Código, Nome, para traduzir códigos. |
 

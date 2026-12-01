@@ -733,7 +733,7 @@ function naturezaCols_(table) {
   const nat = [], out = [];
   (table.headers || []).forEach((h, i) => {
     const k = key_(h);
-    if (/natureza/.test(k)) nat.push(i);
+    if (/natureza/.test(k) && !/secundari|complement|adicional/.test(k)) nat.push(i);   // só a natureza principal (a secundária pode ser "veículo recuperado")
     else if (/ocorr|crime|fato|tipo|classif|indicador|delito/.test(k)) out.push(i);
   });
   return nat.length ? nat : out;   // havendo coluna de natureza, só ela decide (textos livres podem citar "recuperado", "km 155"...)
