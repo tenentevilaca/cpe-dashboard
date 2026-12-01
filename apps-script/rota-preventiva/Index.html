@@ -126,6 +126,9 @@
     .ex-chip{font-size:.64rem;font-weight:800;padding:1px 6px;border-radius:9px;background:#e2e8f0;white-space:nowrap}.ex-chip.ex-ok{background:#dcfce7;color:#166534}.ex-chip.ex-no{background:#dbeafe;color:#1e40af}.ex-chip.ex-parcial{background:#fef3c7;color:#92400e}.ex-chip.ex-nao{background:#fee2e2;color:#991b1b}.ex-chip.ex-nc{background:#f3e8ff;color:#6b21a8}
     .g-plan.sel{border-color:#0f766e;box-shadow:0 0 0 2px #0f766e33}
     .g-nav button{font-size:.66rem}
+    .nota-pond{font-size:.68rem;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:4px 7px;margin-top:2px}.nota-pond[hidden]{display:none}
+    .checks label.off{opacity:.55}
+    table.efx{font-size:.7rem;border-collapse:collapse;width:100%}table.efx td,table.efx th{white-space:normal;max-width:none;vertical-align:top;padding:4px 6px}
     .stale-bar{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:470;background:#fef3c7;color:#78350f;border:2px solid #f59e0b;border-radius:10px;padding:8px 12px;font-size:.78rem;box-shadow:0 4px 14px #0004;max-width:min(620px,calc(100% - 120px))}
     .stale-bar[hidden]{display:none}.stale-bar button{margin-left:6px;border:0;border-radius:6px;background:#b45309;color:#fff;font-weight:800;padding:4px 10px;cursor:pointer}
     .btn-action.pulse{animation:pulseBtn 1.2s ease-in-out infinite;box-shadow:0 0 0 3px #f59e0b}
@@ -288,7 +291,7 @@
       </div>
       <div class="form-group" id="grpMalha">
         <label>Abrangência</label>
-        <div class="checks"><label title="Considera só registros a até 300 m de um trecho calibrado do PLANO_RODOVIARIO"><input type="checkbox" id="chkMalha" checked> Somente registros na malha PMRv</label></div>
+        <div class="checks"><label title="Considera só registros a até 300 m de um trecho calibrado do PLANO_RODOVIARIO"><input type="checkbox" id="chkMalha" checked> <span>Somente registros na malha PMRv <small class="muted" id="lblMalhaPct"></small></span></label></div>
       </div>
       <div class="form-group" id="divCustomHora" hidden>
         <label>Da hora … até a hora</label>
@@ -309,6 +312,7 @@
           <label><input type="checkbox" id="chkGravidade" checked> Gravidade × volume de registros STV</label>
           <label><input type="checkbox" id="chkRecente" checked> Ponderação recente (w₂₀₂₆ = <span id="lblPeso">0,6</span>) nos últimos
             <select id="selJanela"><option value="0">30</option><option value="1">60</option><option value="2" selected>90</option></select> dias</label>
+          <div class="nota-pond" id="notaPond" hidden></div>
           <label title="Tira da rota os pontos que o ST-DBSCAN classifica como controlados"><input type="checkbox" id="chkAtivos" checked> Rota só com pontos ativos (ST-DBSCAN)</label>
         </div>
       </div>
@@ -1165,6 +1169,154 @@
     function saveInd() { try { localStorage.setItem('rpInd', JSON.stringify(IND.map(x => $(x.id).checked))); } catch (e) {} }
     function loadInd() { try { const v = JSON.parse(localStorage.getItem('rpInd') || 'null'); if (Array.isArray(v)) IND.forEach((x,k) => { if (typeof v[k] === 'boolean') $(x.id).checked = v[k]; }); } catch (e) {} }
 
+    /* =====================================================================
+     * Ponderação e abrangência: pesos corrigidos, chuva por trecho e medição do efeito de cada opção
+     * ===================================================================== */
+    /**
+     * Peso do histórico de um local com a ponderação recente: 60% (w₂₀₂₆) vem da TAXA dos últimos N dias e 40% da taxa
+     * do restante do histórico (antes, os pesos eram aplicados às contagens, e o recente quase não pesava).
+     */
+    function pesoHist(c, on, win) {
+      if (!on || !RESULT.temData) return c.n;
+      const wi = win == null ? Number($('selJanela').value) : win, dias = [30,60,90][wi], rec = c.r[wi] || 0;
+      const span = Math.max(dias + 30, RESULT.diasBase || 365);
+      return (PESOS.recente*rec/dias + PESOS.historico*Math.max(0, c.n - rec)/(span - dias)) * span;
+    }
+    /** Proporção de registros sobre a malha calibrada (com os indicadores marcados). */
+    function malhaShare() {
+      const sel = indSel(); let t = 0, m = 0;
+      RESULT.cells.forEach(c => { if (!sel[c.t || 0]) return; t += c.n; if (c.mr === 1) m += c.n; });
+      return { tot: t, malha: m, pct: t ? m/t : 0 };
+    }
+    /** Rótulos das opções com a informação que explica o resultado (malha, gravidade, modelo em uso). */
+    function opcoesUI() {
+      if (!RESULT) return;
+      const g = $('chkGravidade'), sem = !RESULT.temEscore;
+      g.disabled = sem; g.parentElement.title = sem ? 'A base não tem coluna de gravidade/escore: esta opção não muda o resultado.' : 'Multiplica o peso pelo escore médio de gravidade do local';
+      g.parentElement.classList.toggle('off', sem);
+      const ms = malhaShare(), cal = RESULT.calibracao, lbl = $('lblMalhaPct');
+      if (lbl) lbl.textContent = calibrado() ? '(' + fmt(100*ms.pct, 0) + '% dos registros' + (cal && cal.trechos ? '; ' + fmt(100*cal.ok/cal.trechos, 0) + '% do plano calibrado' : '') + ')' : '(plano não calibrado)';
+      const nota = $('notaPond');
+      if (nota) {
+        const ml = ML.modelo && ML.modelo !== 'rule';
+        nota.hidden = !ml;
+        nota.innerHTML = ml ? 'Modelo em uso: <b>' + esc(nomeModelo(ML.modelo)) + '</b>. Ele aprende sozinho o peso do que é recente; a ponderação acima vale para a regra w₂₀₂₆ (escolha “Regra” em Modelo preditivo para usá-la).' : '';
+      }
+    }
+
+    /* ---------- chuva por trecho: onde a chuva aumenta os registros e se vai chover no horário escolhido ---------- */
+    /**
+     * Sensibilidade à chuva de cada trecho (1 km): registros em horas de chuva ÷ esperado se a chuva não importasse,
+     * puxada para o efeito médio da área (poucos registros → perto da média). Só com o clima ligado e comprovado.
+     */
+    function calcChuvaTrechos() {
+      ML.rainCell = null; ML.rainHoje = null;
+      if (!varOn('varClima') || !ML.clima || !ML.clima.ok || !ML.rain || !ML.reg) return;
+      const sd = dayFromStr(ML.clima.inicio), f = rainFactor(), rrG = f ? f.rr : 1;
+      const W = ML.W && ML.W.ok ? ML.W : null, nU = W ? W.units.length : RESULT.cells.length, uOf = i => W ? W.cellUnit[i] : i;
+      const obs = new Float64Array(nU), esp = new Float64Array(nU), q = ML.rain.map(rs => rs ? rs.set.size / Math.max(1, rs.horas) : 0);
+      const act = activeMask(), ev = RESULT.ev || [];
+      for (let k = 0; k < ev.length; k += 3) {
+        const ci = ev[k], d = ev[k+1], h = ev[k+2]; if (!act[ci] || h < 0) continue;
+        const u = uOf(ci); if (u < 0) continue;
+        const r = Math.max(0, ML.reg.of[ci]), rs = ML.rain[r]; if (!rs) continue;
+        const hi = (d - sd)*24 + h; if (hi < 0 || hi >= rs.horas) continue;
+        esp[u] += q[r]; if (rs.set.has(hi)) obs[u]++;
+      }
+      const a = 2, rr = new Float64Array(nU);
+      for (let u = 0; u < nU; u++) rr[u] = Math.max(0.5, Math.min(4, (obs[u] + a*rrG) / (esp[u] + a)));
+      ML.rainCell = { rr, uOf, obs, esp };
+      // chuva prevista hoje na janela de horário escolhida (probabilidade máxima por região)
+      const tw = timeWindow(), d0 = hojeDia(), hs = [];
+      if (tw.start == null) { const h0 = new Date().getHours(); for (let k = 0; k < 6; k++) hs.push((h0 + k) % 24); }   // 24 h: próximas 6 horas
+      else for (let h = tw.start; h !== tw.end; h = (h + 1) % 24) hs.push(h);
+      const p = ML.clima.pontos.map(pt => { const pv = pt.previsao; if (!pv || !pv.inicio) return 0; const s = dayFromStr(pv.inicio); let m = 0;
+        hs.forEach(h => { const i = (d0 - s)*24 + h; const pr = pv.prob && pv.prob[i] != null ? pv.prob[i]/100 : (pv.mm && pv.mm[i] >= 0.5 ? 1 : 0); if (pr > m) m = pr; }); return m; });
+      ML.rainHoje = { p, horas: hs };
+    }
+    /** Multiplicador da prioridade de um registro (célula) pela chuva prevista hoje na sua região. */
+    function chuvaMult(i) {
+      const R = ML.rainCell, H = ML.rainHoje; if (!R || !H) return 1;
+      const r = Math.max(0, ML.reg.of[i]), p = H.p[r] || 0; if (p < 0.2) return 1;
+      const u = R.uOf(i); if (u < 0) return 1;
+      return 1 + p*(R.rr[u] - 1);
+    }
+    function chuvaAtiva() { return !!(ML.rainHoje && ML.rainHoje.p.some(p => p >= 0.2) && ML.rainCell); }
+    /** Sensibilidade à chuva de um ponto (média ponderada das suas células). */
+    function chuvaDoPonto(c) {
+      const R = ML.rainCell; if (!R) return null;
+      let s = 0, w = 0, o = 0, e = 0; (c.members || []).forEach(i => { const u = R.uOf(i); if (u < 0) return; const x = RESULT.cells[i]; s += R.rr[u]*x.n; w += x.n; });
+      const us = new Set((c.members || []).map(R.uOf).filter(u => u >= 0)); us.forEach(u => { o += R.obs[u]; e += R.esp[u]; });
+      return w ? { rr: s/w, obs: o, esp: e } : null;
+    }
+
+    /* ---------- efeito medido de cada opção (teste com o próprio histórico) ---------- */
+    /**
+     * Teste retroativo de uma forma de pesar o histórico: usa só o que aconteceu até 90 dias atrás, escolhe os N locais
+     * de maior intensidade e mede quantos dos registros dos 90 dias seguintes caíram neles.
+     */
+    function testarPeso(wfCorte, R) {
+      const cells = RESULT.act, ev = RESULT.ev || [], corte = RESULT.diaRef - 90, K = Number($('selectPontos').value);
+      const pre = new Map(), pos = new Map(), idx = new Map(cells.map((c,i) => [c.idx, i]));
+      for (let k = 0; k < ev.length; k += 3) { const i = idx.get(ev[k]); if (i === undefined) continue; const d = ev[k+1];
+        if (d < corte) { let a = pre.get(i); if (!a) pre.set(i, a = []); a.push(d); } else pos.set(i, (pos.get(i) || 0) + 1); }
+      const tot = [...pos.values()].reduce((a,b) => a+b, 0); if (tot < 5) return null;
+      const lam = kde(cells, R, c => { const d = pre.get(idx.get(c.idx)) || []; return wfCorte(c, d, corte); });
+      const order = cells.map((_,i) => i).sort((a,b) => lam[b]-lam[a]), G = grid(cells, R), seeds = [];
+      for (const i of order) { if (seeds.length >= K || lam[i] <= 0) break; if (seeds.every(s => dist(cells[s], cells[i], G.cos) > R)) seeds.push(i); }
+      let cap = 0; cells.forEach((c,i) => { if (seeds.some(s => dist(cells[s], c, G.cos) <= R)) cap += pos.get(i) || 0; });
+      return cap/tot;
+    }
+    function efeitosOpcoes() {
+      if (!RESULT || !RESULT.temData || !RESULT.act || !RESULT.act.length) return null;
+      const R = radius(), out = { pond: [] };
+      const span = d => Math.max(120, (RESULT.diasBase || 365) - 90);
+      const sem = testarPeso((c, d) => d.length, R);
+      if (sem == null) return null;
+      out.pond.push({ nome: 'Sem ponderação (todo o histórico igual)', v: sem, cfg: { on: false } });
+      [0,1,2].forEach(wi => { const dias = [30,60,90][wi];
+        out.pond.push({ nome: 'Recente: últimos ' + dias + ' dias (w = 0,6)', cfg: { on: true, wi }, v: testarPeso((c, d, corte) => {
+          const rec = d.filter(x => x >= corte - dias).length, sp = span(); return PESOS.recente*rec/dias + PESOS.historico*(d.length - rec)/Math.max(30, sp - dias); }, R) }); });
+      const atual = $('chkRecente').checked ? out.pond[1 + Number($('selJanela').value)] : out.pond[0];
+      const melhor = out.pond.slice().sort((a,b) => (b.v||0) - (a.v||0))[0];
+      out.atual = atual; out.melhor = melhor;
+      return out;
+    }
+    function aplicarMelhorPeso() {
+      const e = EFEITOS && EFEITOS.melhor; if (!e) return;
+      $('chkRecente').checked = !!e.cfg.on; if (e.cfg.on) $('selJanela').value = String(e.cfg.wi);
+      retrain(false);
+    }
+    let EFEITOS = null;
+    function efeitosHtml() {
+      if (!RESULT) return '';
+      EFEITOS = efeitosOpcoes();
+      const E = EFEITOS, ms = malhaShare(), cal = RESULT.calibracao, linhas = [];
+      const linha = (op, sit, ef, rec) => linhas.push('<tr><td><b>'+op+'</b></td><td>'+sit+'</td><td>'+ef+'</td><td>'+rec+'</td></tr>');
+      // ponderação
+      if (E) {
+        const ml = ML.modelo && ML.modelo !== 'rule';
+        linha('Ponderação recente', $('chkRecente').checked ? 'ligada, ' + [30,60,90][Number($('selJanela').value)] + ' dias' : 'desligada',
+          E.pond.map(p => (p === E.melhor ? '🏆 ' : '') + esc(p.nome) + ': <b>' + pct(p.v) + '</b>').join('<br>'),
+          (E.melhor !== E.atual && E.melhor.v - (E.atual.v || 0) >= 0.01 ? 'Melhor no seu histórico: <b>' + esc(E.melhor.nome) + '</b>. <button class="btn-sm ghost" type="button" onclick="aplicarMelhorPeso()">Aplicar</button>' : 'A escolha atual já é a melhor (ou empata).') +
+          (ml ? '<br><small>Vale para a regra w₂₀₂₆; o modelo em uso (' + esc(nomeModelo(ML.modelo)) + ') aprende o peso do recente sozinho.</small>' : ''));
+      }
+      linha('Gravidade × volume', RESULT.temEscore ? ($('chkGravidade').checked ? 'ligada' : 'desligada') : 'sem efeito',
+        RESULT.temEscore ? 'usa o escore médio de gravidade do local' : 'a base não tem coluna de gravidade', RESULT.temEscore ? '—' : 'Inclua uma coluna “Gravidade” ou “Escore” na DADOS_STV para usar.');
+      linha('Somente na malha PMRv', $('chkMalha').checked ? 'ligada' : 'desligada', fmt(100*ms.pct, 0) + '% dos registros estão sobre a malha calibrada' + (cal && cal.trechos ? ' (' + fmt(100*cal.ok/cal.trechos, 0) + '% do plano calibrado)' : ''),
+        ms.pct < 0.5 && $('chkMalha').checked ? 'Desligue até a calibração avançar: hoje ela descarta ' + fmt(100*(1-ms.pct), 0) + '% dos registros.' : ms.pct < 0.5 ? 'Mantenha desligada até a calibração avançar.' : 'OK');
+      if (ML.ST) { const ctl = PRED.filter(c => c.st === 'controlado').length;
+        linha('Rota só com pontos ativos', $('chkAtivos').checked ? 'ligada' : 'desligada', ctl + ' de ' + PRED.length + ' pontos previstos estão “controlados” (sem grupo de registros há mais de 180 dias)',
+          estrategia() === 'postos' ? 'Com a estratégia “Postos de operação”, os postos já ignoram essa opção.' : '—'); }
+      const f = rainFactor();
+      linha('Clima (chuva)', varOn('varClima') ? 'ligado' : 'desligado', f ? 'Com chuva: ' + fmt(f.rr, 2) + '× registros (IC 95% ' + fmt(f.lo, 2) + '–' + fmt(f.hi, 2) + ')' + (rainSignificant() ? ' — <b>comprovado</b>' : ' — não comprovado') : esc(ML.climaStatus || 'sem dados de clima'),
+        chuvaAtiva() ? 'Chuva prevista no horário escolhido: os trechos sensíveis à chuva <b>ganharam prioridade</b>.' : rainSignificant() ? 'Sem chuva prevista no horário escolhido: sem ajuste.' : '—');
+      const vi = ML.W && ML.W.vmdInfo;
+      if (vi && vi.usado) linha('Volume de tráfego', varOn('varVmd') ? 'ligado' : 'desligado', ['gbm','nb'].map(id => (id==='gbm'?'GB ':'BN ') + pct(vi.com[id].captura) + ' com × ' + pct(vi.sem[id].captura) + ' sem').join(' · '), '—');
+      return '<h4>Efeito das opções (medido no seu histórico)</h4><p class="muted" style="font-size:.7rem">Cada linha testa a opção com os dados até 90 dias atrás e mede quanto dos registros dos 90 dias seguintes caiu nos ' + $('selectPontos').value + ' locais escolhidos. Quanto maior, melhor.</p>' +
+        '<div class="up-prev" style="max-height:none"><table class="efx">' + '<tr><th>Opção</th><th>Situação</th><th>Efeito</th><th>Recomendação</th></tr>' + linhas.join('') + '</table></div>';
+    }
+
     /* ---------- variáveis do modelo (escolhidas pelo gestor; ficam salvas neste navegador) ---------- */
     const VARS = ['varViz','varCal','varClima','varVmd','varTransito'];
     function varOn(id) { const e = $(id); return !!(e && e.checked && !e.disabled); }
@@ -1214,6 +1366,8 @@
         ML.climaStatus = ML.whenRain ? '' : 'Poucos acidentes com hora no período do clima para testar o efeito da chuva.';
       }
       ML.prev7 = forecast7();
+      const antes = chuvaAtiva(); calcChuvaTrechos();
+      if (RESULT && RESULT.act && (antes || chuvaAtiva())) return analyze(true);   // a chuva prevista muda as prioridades
       renderInsight(); if ($('panel').classList.contains('open')) renderPanel();
     }
     function rainFactor() { if (!ML.whenRain) return null; return ML.whenRain.fatores.find(f => /chuva/.test(f.nome)) || null; }
@@ -1330,8 +1484,7 @@
     }
     /** Peso de cada registro na predição: recência (w₂₀₂₆) × gravidade, conforme os marcadores. */
     function cellWeight(c) {
-      const win = Number($('selJanela').value), rec = c.r[win] || 0;
-      const base = $('chkRecente').checked && RESULT.temData ? PESOS.recente*rec + PESOS.historico*(c.n-rec) : c.n;
+      const base = pesoHist(c, $('chkRecente').checked);
       const sev = $('chkGravidade').checked && c.sn ? c.s/c.sn : 1;
       return base * sev;
     }
@@ -1371,6 +1524,15 @@
     function analyze(withRoute) {
       if (!RESULT || !RESULT.cells.length) return;
       const R = radius(), cells = RESULT.act = activeCells();
+      if (!RESULT._malhaVista && $('chkMalha').checked && calibrado()) {
+        RESULT._malhaVista = true;
+        const ms = malhaShare(), cal = RESULT.calibracao || {};
+        if (cells.length && ms.pct < 0.2 && cal.trechos && cal.ok / cal.trechos < 0.5) {
+          $('chkMalha').checked = false;
+          noticeG('<button class="x" type="button" onclick="notice(\'\')" aria-label="Fechar">✕</button><strong>Malha PMRv:</strong> só ' + fmt(100*ms.pct, 0) + '% dos registros desta área estão sobre os trechos já calibrados (' + fmt(100*cal.ok/cal.trechos, 0) + '% do plano). A opção “Somente registros na malha PMRv” foi desmarcada para não descartar a maior parte dos dados; marque de novo quando a calibração avançar.');
+          return retrain(false);
+        }
+      }
       if (!cells.length && $('chkMalha').checked && calibrado() && RESULT.cells.some((c,i) => activeMaskInd(c))) {
         $('chkMalha').checked = false;
         notice('<strong>Malha PMRv:</strong> nenhum registro desta área está sobre os trechos já calibrados do plano rodoviário. A opção “Somente registros na malha PMRv” foi desmarcada e a rota usa todos os registros da área.');
@@ -1386,7 +1548,8 @@
       // Predição: kernel ponderado → picos de intensidade → tendência trimestral.
       // Com modelo de aprendizagem de máquina, o kernel espalha a previsão de 30 dias de cada trecho;
       // na regra w₂₀₂₆, espalha o peso recente e aplica a tendência.
-      const lam = kde(cells, R, ML.cellPred ? (c => ML.cellPred[c.idx] || 0) : cellWeight);
+      // chuva prevista no horário escolhido: trechos onde a chuva comprovadamente aumenta os registros ganham peso
+      const lam = kde(cells, R, ML.cellPred ? (c => (ML.cellPred[c.idx] || 0) * chuvaMult(c.idx)) : (c => cellWeight(c) * chuvaMult(c.idx)));
       RESULT.lam = lam;
       PRED = clusterBy(cells, R, cells.map((_,i)=>i).sort((a,b)=>lam[b]-lam[a]));
       PRED.forEach(c => { enrich(c); c.pred = lam[c.seed] * (ML.cellPred ? 1 : c.trend); });
@@ -1398,7 +1561,7 @@
       draw();
       if (withRoute) buildRoute(); else if (ROUTE) drawRoute();
       identifyRoads();
-      renderInsight(); updateSummary();
+      renderInsight(); updateSummary(); opcoesUI();
       if ($('panel').classList.contains('open')) renderPanel();
     }
     /** Validação retroativa: modelo treinado sem os últimos 90 dias; mede quanto os N pontos previstos captaram desses 90 dias. */
@@ -1464,9 +1627,8 @@
     function winTxt(c) { return c.janela ? hh(c.janela.ini)+'–'+hh(c.janela.fim) : 'N/D'; }
     /** Escore de risco histórico, com a mesma ponderação dos marcadores. */
     function score(c) {
-      const w = Number($('selJanela').value), rec = c.r[w];
-      const base = $('chkRecente').checked && RESULT.temData ? PESOS.recente*rec + PESOS.historico*(c.n-rec) : c.n;
-      if (!$('chkGravidade').checked) return base;
+      const base = pesoHist(c, $('chkRecente').checked);
+      if (!$('chkGravidade').checked || !RESULT.temEscore) return base;
       return (c.sn ? c.s/c.sn : 1) * Math.log(1+base) * 10;
     }
     function postoResumo(p) {
@@ -1531,6 +1693,11 @@
     function pct(x) { return x == null ? 'N/D' : fmt(x*100,0)+'%'; }
     function mlInsight() {
       let h = '';
+      if (chuvaAtiva()) {
+        const H = ML.rainHoje, pm = Math.max(...H.p), sens = PRED.slice(0, 30).map(c => [c, chuvaDoPonto(c)]).filter(x => x[1] && x[1].rr >= 1.2 && x[1].obs >= 3).slice(0, 3);
+        h += '<div class="ins-block"><div class="ic">🌧</div><div><h5>Chuva prevista no horário</h5>Até <b>'+fmt(100*pm,0)+'%</b> de probabilidade entre '+hh(H.horas[0])+' e '+hh((H.horas[H.horas.length-1]+1)%24)+'. Os trechos onde a chuva aumenta os registros ganharam prioridade'+
+          (sens.length ? ': ' + sens.map(x => '<a onclick="focusC(PRED['+PRED.indexOf(x[0])+'])">'+esc(placeTxt(x[0]))+'</a> ('+fmt(x[1].rr,1)+'×)').join(', ') : '')+'.</div></div>';
+      }
       const gpl = planoAtivo();
       if (gpl) h += '<div class="ins-block"><div class="ic">📋</div><div><h5>Rota do gestor '+(GPLANO.data===GPLANO.hoje?'para hoje':'em '+dataBR(GPLANO.data))+'</h5><b>'+esc(gpl.titulo)+'</b> · '+gpl.pontos.length+' ponto(s) · por '+esc(gpl.autorNome||'')+'<br>Prevalece sobre a sugestão do sistema. <a onclick="openPanel(\'rota\')">Ver rota</a></div></div>';
       if (PLAN && PLAN.postos.length && estrategia() === 'postos') {
@@ -1597,7 +1764,7 @@
     }
     function modelHtml() {
       if (!RESULT) return '<p class="muted">Gere a rota para treinar os modelos.</p>';
-      let h = '<h3>Modelo preditivo</h3>' + varsHtml();
+      let h = '<h3>Modelo preditivo</h3>' + efeitosHtml() + varsHtml();
       const W = ML.W;
       if (!W || !W.ok) h += '<p class="muted">'+esc(W ? W.motivo : 'Sem treino.')+' A predição usa a regra w₂₀₂₆.</p>';
       else {
@@ -2743,7 +2910,7 @@
     function openCard(c) { if (GEST.addMode) return; CURRENT = c; openPanel('trecho'); }
     function renderPanel() {
       const b = $('panelBody');
-      $('panel').classList.toggle('wide', tab === 'gestao');
+      $('panel').classList.toggle('wide', tab === 'gestao' || tab === 'modelo');
       if (tab === 'gestao') b.innerHTML = gestHtml();
       else if (tab === 'rota') b.innerHTML = execHtml() + cartaoHead() + (ROUTE || !EXS ? routeHtml() : '');
       else if (tab === 'alertas') b.innerHTML = alertsHtml();
@@ -2769,6 +2936,8 @@
       const sede = c.sede || (RESULT.origemSede && RESULT.origemSede.nome) || '';
       const tr = RESULT.temData ? Math.round((c.trend-1)*100) : null;
       return '<h3>'+(c.kind==='pred'?'Ponto Preditivo #':'Local de '+OC(true)+' #')+c.rank+'</h3>'+(c.st?'<div style="margin:2px 0 4px">'+stChip(c.st)+' <small class="muted">'+stExplica(c.st)+'</small></div>':'')+'<div class="muted">'+(stopIdx>=0?'Parada nº '+(stopIdx+1)+' da rota · ':'')+esc(fmt(c.lat,5)+', '+fmt(c.lng,5))+'</div>'+
+        (() => { const cv = chuvaDoPonto(c); return cv && cv.obs >= 3 && Math.abs(cv.rr - 1) >= 0.2 ? '<div class="alert-item" style="border-left-color:#0284c7">🌧 '+(cv.rr > 1 ? '<b>Sensível à chuva:</b> ' + fmt(cv.rr, 1) + '× mais registros com chuva' : '<b>Menos registros com chuva</b> (' + fmt(cv.rr, 1) + '×)')+' <small>('+fmt(cv.obs,0)+' registros em horas de chuva; esperado '+fmt(cv.esp,1)+')</small>'+
+          (chuvaAtiva() ? '<br>Chuva prevista no horário escolhido: prioridade ajustada.' : '')+'</div>' : ''; })()+
         '<div class="pred-box"><b style="color:var(--purple)">🔮 Predição</b><br>'+
           'Janela prevista: <b>'+winTxt(c)+'</b>'+(c.diaPrev?' · dia mais provável: <b>'+DIAS[c.diaPrev.dia]+'</b>':'')+
           (c.e30!=null?'<br>Esperado em 30 dias: <b>≈ '+fmt(c.e30,1)+'</b> '+OC(false)+'(s)':'')+(tr!=null?' · tendência trimestral '+(tr>0?'↑ '+tr+'%':tr<0?'↓ '+(-tr)+'%':'estável'):'')+
@@ -2964,6 +3133,7 @@
     $('rangeRaio').addEventListener('input', onRadius);
     $('rangeRaio').addEventListener('change', () => { if (RESULT) { clearTimeout(tmr); analyze(true); } });
     $('selectTurno').addEventListener('change', e => { $('divCustomHora').hidden = e.target.value !== 'CUSTOM'; });
+    $('chkGravidade').addEventListener('change', opcoesUI);
     ['chkGravidade'].forEach(id => $(id).addEventListener('change', () => { if (RESULT) analyze(true); }));
     ['chkRecente','selJanela','chkMalha'].forEach(id => $(id).addEventListener('change', () => { if (RESULT) retrain(false); }));
     $('selModelo').addEventListener('change', () => { if (RESULT && ML.W) { chooseModel(); analyze(true); } });
