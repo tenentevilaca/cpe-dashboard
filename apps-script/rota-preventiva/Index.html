@@ -2330,8 +2330,19 @@
         EXF = false; exSave(); exStart(); renderPanel();
       }).catch(err => { loading(false); alert('Sem conexão para iniciar ('+(err && err.message || err)+'). Tente de novo.'); });
     }
+    /** Mantém a tela acesa durante o patrulhamento (o GPS do navegador para com a tela apagada). */
+    let WAKE = null;
+    function telaLigada(on) {
+      try {
+        if (!on) { if (WAKE) WAKE.release(); WAKE = null; return; }
+        if (!('wakeLock' in navigator) || WAKE || document.visibilityState !== 'visible') return;
+        navigator.wakeLock.request('screen').then(w => { WAKE = w; w.addEventListener('release', () => { WAKE = null; }); }).catch(() => {});
+      } catch (e) {}
+    }
+    document.addEventListener('visibilitychange', () => { if (EXS && document.visibilityState === 'visible') telaLigada(true); });
     function exStart() {
       if (!EXS) return;
+      telaLigada(true);
       if (navigator.geolocation && EXWATCH === null)
         EXWATCH = navigator.geolocation.watchPosition(p => exPos(p.coords.latitude, p.coords.longitude, p.coords.accuracy),
           () => { /* sem GPS: o efetivo usa os botões "Cheguei"/"Saí" */ }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
@@ -2451,7 +2462,7 @@
       exEnviar(true).then(() => {
         loading(false);
         if (fimEx.pend) { alert('Sem conexão: o encerramento fica guardado neste aparelho e será enviado quando houver sinal.'); try { localStorage.setItem('rpExecPend', JSON.stringify(fimEx)); } catch (e) {} }
-        EX_RESUMO = fimEx; EXS = null; exSave(); if (EXWATCH !== null) { navigator.geolocation.clearWatch(EXWATCH); EXWATCH = null; } clearInterval(EXTIMER);
+        EX_RESUMO = fimEx; EXS = null; exSave(); telaLigada(false); if (EXWATCH !== null) { navigator.geolocation.clearWatch(EXWATCH); EXWATCH = null; } clearInterval(EXTIMER);
         exDesenhar(); renderPanel();
       });
     }

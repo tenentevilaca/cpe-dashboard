@@ -24,6 +24,25 @@ function doGet(e) {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
+/**
+ * API JSON para o aplicativo instalável (Cloudflare Pages): o app no celular envia {fn, arg} por POST e recebe {ok, v} ou {ok:false, e}.
+ * Só as funções que a tela usa podem ser chamadas (as mesmas do google.script.run). Os dados e as senhas continuam na planilha.
+ */
+function apiFns_() {   // referências diretas (não dependem do objeto global)
+  return { analisarClima, calcularRotaAvancada, calcularTrajeto, calibIniciar, calibStatus, calibrarPlanoRodoviario, dadosAbas, dadosConcluir, dadosDesfazer, dadosIniciar, dadosLote, execAtivas, execAtualizar, execDetalhe, execIniciar, execListar, execResponderOrdem, gestaoAtivarPlano, gestaoBuscarEndereco, gestaoExcluirGestor, gestaoExcluirPlano, gestaoListarGestores, gestaoListarPlanos, gestaoLogin, gestaoSair, gestaoSalvarGestor, gestaoSalvarPlano, gestaoSessao, gestaoStatus, gestaoTrocarSenha, getAlertasVia, getDadosCompletosFiltros, getUrlApp, identificarRodovias, operacoesAnalise, planoDoDia, propostaDecidir, propostaVisto, propostasListar, propostasPendentes, rotasAcesso };
+}
+function doPost(e) {
+  let out;
+  try {
+    const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    const fns = apiFns_(), fn = Object.prototype.hasOwnProperty.call(fns, req.fn) ? fns[req.fn] : null;
+    if (!fn) throw new Error('Função não disponível: ' + String(req.fn).slice(0, 40));
+    const v = fn(req.arg);
+    out = { ok: true, v: v === undefined ? null : v };
+  } catch (err) { out = { ok: false, e: String(err && err.message || err) }; }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
 /** Endereço público do aplicativo (usado pelos links entre o app e o tutorial). */
 function getUrlApp() {
   return ScriptApp.getService().getUrl();

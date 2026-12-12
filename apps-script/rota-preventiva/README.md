@@ -27,6 +27,7 @@ As colunas são achadas pelo cabeçalho ou pelo conteúdo. RPM e Cia só aceitam
 ("01ª RPM", "03ª Cia PMRv"); valores como "Sim/Não", "#######" e "#N/A" são ignorados.
 
 ## Funcionalidades
+- **App instalável (Cloudflare Pages)**: pasta `cloudflare/rota-preventiva`; o `doPost` do Code.gs atende o app (só as funções da tela). Tela acesa durante o patrulhamento. Ver o README da pasta.
 - **Operações × demanda** (Gestão ▸ Operações): esforço em homem-hora (Minutos × qtd_bpmrv) das operações realizadas comparado
   com os registros da área no mesmo período: % do esforço no lugar certo (até ~1,5 km dos trechos com 50% dos registros), na hora e
   nos dias certos; gráficos hora a hora e por dia; áreas descobertas (D1…) e esforço acima da demanda (E1…) no mapa; comportamento

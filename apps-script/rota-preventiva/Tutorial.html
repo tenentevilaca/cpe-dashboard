@@ -169,6 +169,15 @@
         <li><div>Recarregue a planilha e use o menu <b>Rota Preventiva ▸ Definir senha do administrador</b> para liberar a aba Gestão (seção 12).</div></li>
       </ol>
       <div class="note"><b>Para testar antes de publicar</b>Use <b>Implantar ▸ Testar implantações</b>. O link <code>/dev</code> sempre roda o código salvo, sem precisar criar versão.</div>
+      <h3>App no celular (Cloudflare Pages)</h3>
+      <p>O mesmo aplicativo pode ser publicado no Cloudflare como <b>app instalável</b>: abre em tela cheia pelo ícone na tela inicial, sem a faixa do Google, mantém a tela acesa durante o patrulhamento (o GPS do navegador para com a tela apagada) e abre mesmo com sinal fraco. A planilha e o Apps Script continuam sendo o servidor: o app só repassa as chamadas para o endereço <code>/exec</code>.</p>
+      <ol class="steps">
+        <li><div>Atualize o Apps Script com o <code>Code.gs</code> novo (ele traz a função <code>doPost</code>, a porta de entrada do app) e crie a nova versão da implantação. Em <b>Quem pode acessar</b>, deixe <b>Qualquer pessoa</b>. Copie o endereço que termina em <code>/exec</code>.</div></li>
+        <li><div>No Cloudflare: <b>Workers e Pages ▸ Criar ▸ Pages ▸ Conectar ao Git</b> e escolha o repositório <code>cpe-dashboard</code>. Configure: <b>Diretório raiz</b> <code>cloudflare/rota-preventiva</code>; <b>Comando de build</b> <code>node build.mjs</code>; <b>Diretório de saída</b> <code>dist</code>.</div></li>
+        <li><div>Em <b>Configurações ▸ Variáveis e segredos</b>, crie <code>GAS_URL</code> com o endereço <code>/exec</code> do passo 1 e publique de novo. A cada envio ao repositório o Cloudflare publica a versão nova sozinho.</div></li>
+        <li><div>No celular, abra o endereço <code>…pages.dev</code>. No Android aparece o convite <span class="ui">Instalar</span>; no iPhone, toque em <b>Compartilhar ▸ Adicionar à Tela de Início</b>.</div></li>
+      </ol>
+      <div class="note"><b>Quando atualizar o Code.gs</b>O app no Cloudflare usa sempre a última versão implantada do Apps Script. Se o app mostrar “O Apps Script não respondeu como esperado”, falta criar a nova versão da implantação ou o acesso não está como “Qualquer pessoa”.</div>
       <div class="note warn"><b>Colando pelo celular</b>O <code>Index.html</code> tem cerca de 220 KB porque o escudo está embutido nele. Confira se o texto colado termina em <code>&lt;/html&gt;</code>; se não terminar, a cópia saiu incompleta.</div>
     </section>
 
