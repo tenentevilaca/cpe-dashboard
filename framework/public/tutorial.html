@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual — Policiamento Preditivo</title>
+<link rel="icon" href="/icones/192.png">
+<style>
+  :root{--bg:#f4f1e8;--surface:#fff;--ink:#18212f;--muted:#526071;--line:#d9d8cf;--navy:#0f172a;--gold:#c6ad62;--red:#a92828;--purple:#6d28d9;--green:#16834a}
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0b1220;--surface:#111a2b;--ink:#e5e7eb;--muted:#9aa6b8;--line:#243047}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{background:var(--navy);color:#fff;padding:22px 16px}
+  header .w{max-width:980px;margin:0 auto;display:flex;gap:14px;align-items:center}
+  header img{width:54px;height:54px;border-radius:10px}
+  header h1{margin:0;font-size:1.5rem}header p{margin:2px 0 0;color:var(--gold);font-weight:700;font-size:.85rem;letter-spacing:.06em;text-transform:uppercase}
+  .back{display:inline-block;margin:12px 16px 0;color:var(--navy);font-weight:700}
+  @media (prefers-color-scheme: dark){.back{color:var(--gold)}}
+  main{max-width:980px;margin:0 auto;padding:8px 16px 60px}
+  nav.toc{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 18px;margin:16px 0}
+  nav.toc ol{margin:6px 0;padding-left:20px;columns:2 260px}nav.toc a{color:inherit}
+  section{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px 20px 16px;margin:16px 0}
+  h2{font-size:1.25rem;border-bottom:2px solid var(--gold);padding-bottom:4px}h3{font-size:1.02rem;margin-top:20px}
+  .n{display:inline-block;background:var(--navy);color:#fff;border-radius:6px;padding:0 8px;margin-right:8px;font-size:.9rem}
+  figure{margin:12px 0}figure img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:8px;display:block}
+  figcaption{font-size:.82rem;color:var(--muted);margin-top:4px}
+  .note{border-left:4px solid var(--gold);background:color-mix(in srgb,var(--gold) 12%,transparent);padding:8px 12px;border-radius:0 8px 8px 0;margin:10px 0;font-size:.92rem}
+  .note.warn{border-color:var(--red);background:color-mix(in srgb,var(--red) 10%,transparent)}
+  .note b:first-child{display:block}
+  code{background:color-mix(in srgb,var(--muted) 15%,transparent);padding:1px 5px;border-radius:4px;font-size:.88em}
+  .ui{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-weight:700;font-size:.88em;background:color-mix(in srgb,var(--surface) 80%,var(--line))}
+  table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-align:top}
+  .table-wrap{overflow-x:auto}
+  .duas{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}@media(max-width:760px){.duas{grid-template-columns:1fr}}
+  ol.steps li{margin:6px 0}
+</style>
+</head>
+<body>
+<header><div class="w"><img src="/icones/192.png" alt=""><div><h1>Manual da Plataforma de Policiamento Preditivo</h1><p>Qualquer município · qualquer indicador · roda no Cloudflare</p></div></div></header>
+<a class="back" href="/">← Voltar ao aplicativo</a>
+<main>
+<nav class="toc"><b>Sumário</b><ol>
+  <li><a href="#visao">Visão geral</a></li><li><a href="#instalar">Instalar no Cloudflare</a></li><li><a href="#primeiro">Primeiro acesso do administrador</a></li>
+  <li><a href="#unidade">Unidade, brasão e hierarquia</a></li><li><a href="#dados">Dados (bases de ocorrências)</a></li><li><a href="#area">Área (abrangência e setores)</a></li>
+  <li><a href="#indicadores">Indicadores</a></li><li><a href="#tela">A tela principal e os filtros</a></li><li><a href="#predicao">Predição: modelos, PAI e repetição próxima</a></li>
+  <li><a href="#cartao">Cartão programa e app no celular</a></li><li><a href="#gestao">Gestão: planos, acompanhamento, auditoria</a></li><li><a href="#operacoes">Operações × demanda</a></li>
+  <li><a href="#seguranca">Segurança e privacidade</a></li><li><a href="#limites">Limites e serviços externos</a></li><li><a href="#problemas">Problemas comuns</a></li>
+</ol></nav>
+
+<section id="visao"><h2><span class="n">1</span>Visão geral</h2>
+<p>A plataforma aponta <b>onde e quando</b> patrulhar a partir do histórico de ocorrências e gera o <b>cartão programa</b> do policial na ponta da linha, com GPS. Ela não é presa a um tipo de policiamento: o administrador define o nome e o brasão da unidade, a área de responsabilidade (município, bairros, polígono ou perímetro) e os indicadores (furto, roubo, homicídio, tráfico, acidentes… qualquer conjunto de naturezas do REDS).</p>
+<p>Tudo roda no <b>Cloudflare</b>: a tela é um app instalável no celular, o servidor guarda a configuração, as bases e a gestão, e os cálculos pesados (agregação, modelos de aprendizagem de máquina, rotas) acontecem no próprio aparelho. Não depende de planilha do Google.</p>
+<figure><img src="/manual/06_predicao.jpg" alt="Tela principal com a predição em Belo Horizonte" width="1366" height="820" loading="lazy"><figcaption>Predição numa unidade de exemplo em Belo Horizonte: pontos previstos (roxo), postos de operação (★) e a rota pelas ruas. Dados fictícios.</figcaption></figure>
+</section>
+
+<section id="instalar"><h2><span class="n">2</span>Instalar no Cloudflare</h2>
+<p>O projeto fica na pasta <code>framework/</code> do repositório. Ele usa só recursos do plano gratuito: <b>Workers</b> (tela e servidor), <b>D1</b> (banco da gestão) e <b>KV</b> (bases comprimidas).</p>
+<h3>Pela linha de comando (recomendado)</h3>
+<ol class="steps">
+  <li>No painel do Cloudflare, crie um <b>token de API</b> com as permissões <i>Workers Scripts: Edit</i>, <i>D1: Edit</i> e <i>Workers KV Storage: Edit</i>.</li>
+  <li>Com o Node.js instalado: <code>cd framework</code>, <code>npm install</code> e <code>CLOUDFLARE_API_TOKEN=seu-token npm run instalar</code>.</li>
+  <li>O instalador cria o banco D1 e o KV, grava os ids no <code>wrangler.toml</code>, publica e pede a <b>senha do administrador</b> (segredo <code>ADMIN_SENHA</code>).</li>
+  <li>Abra o endereço <code>…workers.dev</code> mostrado no fim. Atualizações futuras: <code>npm run publicar</code>.</li>
+</ol>
+<div class="note"><b>Senha do administrador</b>Fica como segredo do Worker, nunca no código. Para trocar: painel do Cloudflare ▸ Workers ▸ policiamento-preditivo ▸ Configurações ▸ Variáveis e segredos ▸ <code>ADMIN_SENHA</code>.</div>
+<div class="note"><b>Uma instalação por unidade</b>Cada batalhão (ou cada área) tem a sua instalação, com os seus dados, gestores e endereço. Para uma segunda unidade, copie a pasta, troque o <code>name</code> no <code>wrangler.toml</code> e rode o instalador de novo.</div>
+</section>
+
+<section id="primeiro"><h2><span class="n">3</span>Primeiro acesso do administrador</h2>
+<ol class="steps">
+  <li>Abra o app e toque em <span class="ui">🛡 Gestão</span>. Usuário <b>admin</b>, senha definida na instalação.</li>
+  <li>Preencha, nesta ordem: <span class="ui">Unidade</span> → <span class="ui">Dados</span> → <span class="ui">Área</span> → <span class="ui">Indicadores</span>.</li>
+  <li>Crie os gestores em <span class="ui">Gestores</span> (usuário, senha provisória e área de cada um).</li>
+  <li>Se quiser restringir o acesso aos dados, defina o <b>PIN do efetivo</b> em <span class="ui">Unidade</span>.</li>
+</ol>
+</section>
+
+<section id="unidade"><h2><span class="n">4</span>Unidade, brasão e hierarquia</h2>
+<div class="duas"><div>
+<ul>
+  <li><b>Nome, sigla e subtítulo</b>: aparecem no topo da tela, no cartão impresso e no app instalado (a sigla vira o nome do ícone).</li>
+  <li><b>Brasão</b>: PNG, JPG ou WEBP (fundo transparente fica melhor). O app ajusta o tamanho e gera os ícones do celular.</li>
+  <li><b>Cor de destaque</b> da interface.</li>
+  <li><b>Tipo</b>: <i>policiamento de área</i> (bairros, setores, vias urbanas; unidades de análise de ~500 m) ou <i>rodoviário</i> (rodovias e km; ~1 km).</li>
+  <li><b>Hierarquia</b>: nomes dos três níveis (ex.: Cia › Pelotão › Setor) e do local (ex.: Bairro). Os filtros e os gestores usam esses nomes.</li>
+  <li><b>Raio padrão</b> dos pontos e o <b>servidor de rotas</b> (OSRM).</li>
+  <li><b>PIN do efetivo</b> (seção 13).</li>
+</ul></div>
+<figure><img src="/manual/01_unidade.jpg" alt="Tela Unidade" width="846" height="650" loading="lazy"><figcaption>Gestão ▸ Unidade.</figcaption></figure></div>
+</section>
+
+<section id="dados"><h2><span class="n">5</span>Dados (bases de ocorrências)</h2>
+<div class="duas"><div>
+<p>Em <span class="ui">Gestão ▸ Dados</span>, envie a exportação do REDS/Armazém (Excel .xlsx ou CSV), uma linha por ocorrência. O app reconhece as colunas pelo nome e mostra o mapeamento para conferência:</p>
+<div class="table-wrap"><table><tr><th>Campo</th><th>Exemplos de coluna</th></tr>
+<tr><td>Data do fato <b>(obrigatório)</b></td><td>data_hora_fato, data_fato, data</td></tr>
+<tr><td>Latitude e Longitude <b>(obrigatório)</b></td><td>numero_latitude, numero_longitude (ou uma coluna “Coordenadas”)</td></tr>
+<tr><td>Hora</td><td>hora (ou a hora dentro da data)</td></tr>
+<tr><td>Natureza — código e descrição</td><td>natureza_codigo, natureza_descricao</td></tr>
+<tr><td>Bairro, Município</td><td>nome_bairro, nome_municipio</td></tr>
+<tr><td>Unidade responsável</td><td>unidade_responsavel_registro_nome (“1 GP/2 PEL/3 CIA/9 BPM”)</td></tr>
+<tr><td>Tipo de relatório, duração, policiais</td><td>nome_tipo_relatorio, Minutos, qtd_bpmrv (para Operações × demanda)</td></tr>
+<tr><td>Logradouro</td><td>logradouro_nome</td></tr></table></div>
+</div><figure><img src="/manual/02_dados.jpg" alt="Tela Dados" width="846" height="650" loading="lazy"><figcaption>Gestão ▸ Dados: conferência das colunas antes do envio.</figcaption></figure></div>
+<div class="note"><b>Privacidade</b>O arquivo é lido e comprimido <b>no aparelho</b>; só as colunas mapeadas sobem. Nomes de relator, digitador, vítimas ou autores nunca são enviados.</div>
+<p>Pode haver várias bases (ex.: crimes e operações). Para <b>atualizar</b>, envie de novo com o mesmo identificador: a base é substituída. O limite é de 24 MB comprimidos (cerca de 2 milhões de registros).</p>
+</section>
+
+<section id="area"><h2><span class="n">6</span>Área (abrangência e setores)</h2>
+<figure><img src="/manual/03_area.jpg" alt="Tela Área" width="1366" height="820" loading="lazy"><figcaption>Gestão ▸ Área: município com o limite oficial do IBGE.</figcaption></figure>
+<ul>
+  <li><b>Município</b>: digite o nome e escolha; o app baixa o limite oficial do IBGE.</li>
+  <li><b>Bairros</b>: marque os bairros da lista (vem das bases enviadas).</li>
+  <li><b>Polígono</b>: <span class="ui">✏️ Desenhar no mapa</span> (toque nos vértices e em <span class="ui">Concluir</span>) ou envie um <b>KML</b> (Google Earth / My Maps) ou <b>GeoJSON</b>.</li>
+  <li><b>Perímetro</b>: marque o centro no mapa e informe o raio.</li>
+</ul>
+<h3>Setores (opcional)</h3>
+<p>Divida a área em setores com nome e os níveis da hierarquia — desenhando ou com um KML/GeoJSON (um setor por polígono; o nome vem do arquivo). Cada registro passa a pertencer ao setor onde caiu, e os filtros mostram os setores. Sem setores, a hierarquia vem do texto da unidade de cada registro (ex.: “1 GP/2 PEL/3 CIA” vira 03ª Cia › 02º Pelotão › 01º Setor).</p>
+</section>
+
+<section id="indicadores"><h2><span class="n">7</span>Indicadores</h2>
+<div class="duas"><figure><img src="/manual/04_indicador.jpg" alt="Editor de indicador" width="846" height="650" loading="lazy"><figcaption>Editor do indicador, com a contagem de registros na área.</figcaption></figure>
+<figure><img src="/manual/05_indicadores.jpg" alt="Lista de indicadores" width="846" height="650" loading="lazy"><figcaption>Indicadores da unidade e modelos prontos.</figcaption></figure></div>
+<p>Um indicador é um conjunto de naturezas do REDS. Em <span class="ui">Gestão ▸ Indicadores</span>:</p>
+<ul>
+  <li><b>Modelos prontos</b>: Furto, Roubo, Furto/roubo de veículo, Homicídio, Tráfico de drogas, Acidente com/sem vítima, Embriaguez ao volante. Abra, confira e salve.</li>
+  <li><b>Regras</b>: <i>códigos</i> exatos (C01157) ou por prefixo (C011*), e/ou <i>textos</i> na descrição; <i>exclusões</i> (ex.: “operacao”, para não contar a “operação de combate a roubo” como roubo); <i>tipos de relatório</i> (ex.: só POLICIAL).</li>
+  <li><b>Catálogo</b>: a tabela mostra todas as naturezas que existem na área, com a quantidade; marque para incluir.</li>
+  <li><b>Peso</b>: importância no risco combinado. Ex.: homicídio peso 3 faz um homicídio valer como três furtos na escolha dos pontos.</li>
+  <li><b>Cor, singular e plural</b>: usados na tela (“furtos previstos”).</li>
+</ul>
+<p>Na tela principal, o efetivo e o gestor marcam um, vários ou todos os indicadores. Um registro que se encaixa em dois indicadores marcados conta só no primeiro da lista (use ↑ ↓ para ordenar).</p>
+</section>
+
+<section id="tela"><h2><span class="n">8</span>A tela principal e os filtros</h2>
+<p>Os filtros seguem a hierarquia definida (ex.: Cia › Pelotão › Setor › Bairro), além de horário, indicadores, ponderação e as variáveis do modelo. <span class="ui">Gerar rota preventiva</span> monta a análise da seleção. As visões são as do projeto original: <b>Histórico</b>, <b>Predição</b>, <b>Somente a rota</b>, cluster/kernel, síntese, cartão do ponto, aba <b>Vias</b> (ranking por logradouro) e <b>Alertas</b>.</p>
+<p>A <b>régua de densidade</b> define o raio dos pontos: em área urbana, 300 a 700 m costumam funcionar bem; o padrão vem de Gestão ▸ Unidade.</p>
+</section>
+
+<section id="predicao"><h2><span class="n">9</span>Predição: modelos, PAI e repetição próxima</h2>
+<div class="duas"><div>
+<p>Três modelos disputam a cada geração — <b>Gradient Boosting</b>, <b>Binomial Negativa</b> e a <b>regra w₂₀₂₆</b> (kernel com ponderação recente). Cada um é treinado sem os últimos 30, 60 e 90 dias e testado neles; vence o que mais acertou (modo automático).</p>
+<ul>
+  <li><b>Acerto</b>: parte dos registros dos dias seguintes que caiu nos N pontos apontados.</li>
+  <li><b>PAI</b> (índice de acurácia preditiva, a medida padrão do policiamento preditivo): acerto ÷ parte da área apontada. PAI 40 = os pontos cobrem 0,8% da área e captam 32% dos registros. Acima de 1 já é melhor que o acaso.</li>
+  <li><b>Unidade de análise</b>: ~500 m no policiamento de área; ~1 km no rodoviário.</li>
+</ul>
+<h3>Variáveis</h3>
+<ul>
+  <li>Histórico do local (30, 90, 365 dias, média, tendência, dias desde o último).</li>
+  <li><b>Vizinhança</b> (2 km, 1 ano).</li>
+  <li><b>Repetição próxima</b> (novo): registros dos últimos 14 dias a até ~700 m. Furtos e roubos tendem a se repetir perto e em poucos dias.</li>
+  <li><b>Calendário</b> (feriados, vésperas, férias) e <b>Clima</b> (chuva, só entra se o efeito for comprovado).</li>
+  <li><b>Cobertura das operações</b>: prioriza áreas com muita demanda e pouca operação registrada.</li>
+  <li><b>Peso de cada indicador</b> no risco combinado.</li>
+</ul></div>
+<figure><img src="/manual/07_placar.jpg" alt="Placar dos modelos com PAI" width="866" height="650" loading="lazy"><figcaption>Aba Modelo: placar da validação retroativa, com o PAI.</figcaption></figure></div>
+<figure><img src="/manual/08_ponto.jpg" alt="Cartão do ponto previsto" width="866" height="650" loading="lazy"><figcaption>Cartão do ponto: janela prevista, composição por indicador, via, bairro e cobertura das operações.</figcaption></figure>
+</section>
+
+<section id="cartao"><h2><span class="n">10</span>Cartão programa e app no celular</h2>
+<div class="duas"><div>
+<ol class="steps">
+  <li>Abra o endereço do app no celular. No Android aparece <span class="ui">Instalar</span>; no iPhone: <b>Compartilhar ▸ Adicionar à Tela de Início</b>.</li>
+  <li>Se a unidade usa PIN, digite-o uma vez (fica guardado no aparelho).</li>
+  <li>Escolha a sua fração (e o bairro, se quiser) e toque em <span class="ui">Gerar rota preventiva</span>.</li>
+  <li><span class="ui">▶ Iniciar patrulhamento</span>: viatura e responsável. O GPS marca cada ponto cumprido (a chegada só vale com o GPS a até 500 m do ponto); a tela fica acesa durante o patrulhamento.</li>
+  <li>Se o gestor tiver um plano para o dia, o cartão segue o plano do gestor.</li>
+</ol>
+<p>As rotas são traçadas pelas ruas com o OSRM (OpenStreetMap). Os botões <b>Waze</b> e <b>Google Maps</b> abrem a navegação.</p></div>
+<figure><img src="/manual/10_celular.jpg" alt="Cartão programa no celular" width="412" height="860" loading="lazy" style="max-width:320px"><figcaption>Cartão programa no celular.</figcaption></figure></div>
+</section>
+
+<section id="gestao"><h2><span class="n">11</span>Gestão: planos, acompanhamento, auditoria</h2>
+<ul>
+  <li><b>Planos</b> e <b>＋ Novo</b>: o gestor define pontos base, operação e horário, para um dia ou por período (semana, mês, ano, datas). O plano vigente prevalece sobre a rota do sistema.</li>
+  <li><b>Propostas</b>: a cada 15 minutos o servidor reavalia as viaturas em patrulhamento; havendo chuva prevista onde ela comprovadamente aumenta os registros, propõe trocar uma parada. O gestor aprova ou recusa; o efetivo segue a nova rota ou justifica outro trajeto (com relatório do desvio).</li>
+  <li><b>Acompanhar</b>: viaturas em patrulhamento, posição, atraso e pontos cumpridos.</li>
+  <li><b>Auditoria</b>: patrulhamentos do período, com o trajeto e a exportação.</li>
+  <li><b>Gestores</b> (só o administrador): cada gestor vê e altera apenas a sua área.</li>
+</ul>
+</section>
+
+<section id="operacoes"><h2><span class="n">12</span>Operações × demanda</h2>
+<div class="duas"><div>
+<p>Se uma base traz as operações (tipo de relatório RAT, duração em minutos e policiais empregados), <span class="ui">Gestão ▸ Operações</span> compara onde e quando o efetivo atuou com onde e quando os registros acontecem: esforço no lugar certo, na hora certa e nos dias certos, áreas descobertas, esforço acima da demanda e o comportamento de cada unidade. <span class="ui">🛠 Montar rota corretiva</span> transforma as áreas descobertas num plano do gestor.</p></div>
+<figure><img src="/manual/09_operacoes.jpg" alt="Operações × demanda" width="866" height="650" loading="lazy"><figcaption>Gestão ▸ Operações.</figcaption></figure></div>
+</section>
+
+<section id="seguranca"><h2><span class="n">13</span>Segurança e privacidade</h2>
+<ul>
+  <li><b>Senhas</b>: administrador no segredo do Worker; gestores com senha cifrada (PBKDF2) no banco D1, bloqueio após 5 tentativas e sessão de 6 h.</li>
+  <li><b>PIN do efetivo</b>: com PIN, a base e o cartão só funcionam para quem o digita ou para um gestor conectado. Sem PIN, qualquer pessoa com o endereço vê os pontos.</li>
+  <li><b>Dados pessoais</b>: só os campos mapeados sobem; nomes nunca. Coordenadas e naturezas ficam no KV da sua conta Cloudflare.</li>
+  <li>As bases ficam guardadas no aparelho (cache do app) para abrir mais rápido; são atualizadas quando o administrador envia uma nova versão.</li>
+</ul>
+</section>
+
+<section id="limites"><h2><span class="n">14</span>Limites e serviços externos</h2>
+<div class="table-wrap"><table><tr><th>Serviço</th><th>Uso</th><th>Observação</th></tr>
+<tr><td>Cloudflare Workers, D1, KV</td><td>tela, servidor, gestão, bases</td><td>Plano gratuito: 100 mil requisições/dia; KV até 25 MB por base.</td></tr>
+<tr><td>OSRM (router.project-osrm.org)</td><td>rotas pelas ruas</td><td>Servidor público de demonstração, sem trânsito em tempo real. Para uso intenso, troque por um servidor próprio em Gestão ▸ Unidade.</td></tr>
+<tr><td>OpenStreetMap / Nominatim</td><td>mapa, nome das vias, busca de endereço</td><td>Uso moderado (1 consulta por segundo); os nomes ficam guardados no aparelho.</td></tr>
+<tr><td>Open-Meteo</td><td>chuva (histórico e previsão)</td><td>Gratuito para uso não comercial.</td></tr>
+<tr><td>IBGE</td><td>lista e limite dos municípios</td><td>Usado só na configuração da área.</td></tr></table></div>
+</section>
+
+<section id="problemas"><h2><span class="n">15</span>Problemas comuns</h2>
+<dl>
+  <dt><b>“Nenhuma base de dados enviada”</b></dt><dd>Entre como admin e envie a base em Gestão ▸ Dados.</dd>
+  <dt><b>“Nenhum registro das bases cai dentro da abrangência”</b></dt><dd>A área não coincide com as coordenadas da base (ex.: município errado). Confira em Gestão ▸ Área.</dd>
+  <dt><b>Um indicador mostra (0)</b></dt><dd>As regras não encontram naturezas na área. Abra o indicador e use o catálogo para marcar os códigos que existem na base.</dd>
+  <dt><b>O app pede PIN a todo momento</b></dt><dd>O PIN mudou; digite o novo. Gestores entram pela aba Gestão sem PIN.</dd>
+  <dt><b>A rota aparece em linha reta</b></dt><dd>O servidor de rotas (OSRM) não respondeu; tente de novo ou configure outro em Gestão ▸ Unidade.</dd>
+  <dt><b>Poucos dados para o modelo</b></dt><dd>Os modelos precisam de ~10 meses de registros com data; com menos, a predição usa a regra w₂₀₂₆.</dd>
+</dl>
+</section>
+</main>
+</body>
+</html>

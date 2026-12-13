@@ -1,0 +1,11 @@
+{
+  "name": "policiamento-preditivo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "instalar": "node instalar.mjs",
+    "publicar": "wrangler deploy"
+  },
+  "devDependencies": { "wrangler": "4.20.0" }
+}

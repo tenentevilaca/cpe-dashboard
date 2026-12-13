@@ -1,0 +1,25 @@
+# Plataforma de Policiamento Preditivo — Cloudflare Workers (tela + API) com D1 (gestão) e KV (bases de dados).
+# Os ids de D1 e KV são preenchidos por "npm run setup" (cria os recursos na sua conta).
+name = "policiamento-preditivo"
+main = "src/worker.js"
+compatibility_date = "2025-06-01"
+
+[assets]
+directory = "public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/manifest.webmanifest", "/icones/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "policiamento-preditivo"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[[kv_namespaces]]
+binding = "KV"
+id = "00000000000000000000000000000000"
+
+[triggers]
+crons = ["*/15 * * * *"]   # monitor da rota dinâmica
+
+[vars]
+FUSO = "America/Sao_Paulo"
